@@ -92,6 +92,21 @@ test('encodes image prompt parts for MiniMax multimodal input', async () => {
   assert.equal(output, '{"duration":6}');
 });
 
+test('keeps M4 requests valid when a legacy configuration disables thinking', async () => {
+  for (const model of ['MiniMax-M4', 'MiniMax-M3']) {
+    let body;
+    await miniMaxTextService.generateContent([{ text: 'Hello' }], {
+      env: { MINIMAX_API_KEY: 'test-key', MINIMAX_TEXT_MODEL: model, MINIMAX_TEXT_THINKING: 'disabled' },
+      fetchImpl: async (_url, options) => {
+        body = JSON.parse(options.body);
+        return { ok: true, json: async () => ({ choices: [{ message: { content: 'Hello' } }] }) };
+      },
+    });
+    assert.equal(body.model, model);
+    assert.deepEqual(body.thinking, model === 'MiniMax-M4' ? undefined : { type: 'disabled' });
+  }
+});
+
 test('reports the configured MiniMax text model', () => {
   const previousProvider = process.env.LLM_PROVIDER;
   const previousModel = process.env.MINIMAX_TEXT_MODEL;

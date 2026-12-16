@@ -29,8 +29,9 @@ const hasApiKey = (env = process.env) => {
 
 const getModel = (env = process.env) => getConfig(env).model;
 
-const buildThinkingParam = (env = process.env) => {
+const buildThinkingParam = (env, model) => {
   const value = (env.MINIMAX_TEXT_THINKING || '').trim().toLowerCase();
+  if (model === 'MiniMax-M4' && value === 'disabled') return {};
   return value === 'disabled' || value === 'adaptive' ? { thinking: { type: value } } : {};
 };
 
@@ -97,7 +98,7 @@ const generateContent = async (promptParts, options = {}) => {
       // M3 defaults to adaptive thinking; set MINIMAX_TEXT_THINKING=disabled to
       // skip reasoning for structured-JSON calls. Omitted for M2.x, which cannot
       // disable thinking (llmService strips inline <think> blocks instead).
-      ...buildThinkingParam(env),
+      ...buildThinkingParam(env, model),
     }),
   });
 
