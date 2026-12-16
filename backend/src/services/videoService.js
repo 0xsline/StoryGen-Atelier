@@ -41,6 +41,12 @@ function prepare(storyboard) {
     if ((!modes.includes(mode) && !reference) || (mode === 'flow' && !next))
       throw new InvalidPlan('第 ' + (index + 1) + ' 镜的剪辑方式无效');
     if (!local && !config.supported) throw new InvalidPlan('请检查视频模型及分辨率配置');
+    if (mode === 'flow' && config.provider === 'grok') {
+      if (config.model === 'grok-imagine-video' || config.model === 'grok-imagine-video-1.5-lite')
+        throw new InvalidPlan('Grok 首尾帧请选用 grok-imagine-video-1.5，或改用独立镜头');
+      if (config.resolution === '1080p')
+        throw new InvalidPlan('Grok 首尾帧请选择 480p 或 720p，或改用独立镜头');
+    }
     const first = frames[index];
     const last = mode === 'flow' ? frames[index + 1] : null;
     let references = [];
@@ -61,7 +67,7 @@ function prepare(storyboard) {
     if (!local && !analyze && !validText(prompt)) throw new InvalidPlan('请填写运镜描述');
     const source = local ? { provider: 'local', model: 'ffmpeg', resolution: '1080p' } : config;
     const { provider, model, resolution, region, ratio } = source;
-    const identity = { provider, model, resolution, region, ratio };
+    const identity = { provider, model, resolution, region, ratio, generateAudio: source.generateAudio };
     const key = hash(JSON.stringify([1, identity, duration, mode, first.assetId, last?.assetId,
       references.map(ref => ref.assetId), prompt, shot.take || 0,
       analyze ? [shot.shotStory, next.shotStory, llm.getConfiguredTextModel(models().transition)] : null]));

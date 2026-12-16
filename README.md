@@ -8,7 +8,7 @@ Create and edit storyboards, preview stills, render individual shots, and assemb
 ## Workflow
 
 1. Open 示例项目 for a 20-second, four-shot lighthouse story or a landscape sequence with 2–12 shots. Both work without keys. You can also write a script or generate a structured shot list. Invalid lists get one repair attempt. Missing images must be replaced or regenerated before rendering.
-2. Add character, scene and prop references from disk or saved boards. The app accepts up to four references for Gemini and MiniMax H3-Image, or one character for image-01. Edit prompts, replace images, compare the previous image, and lock shot settings. Locks preserve stills. Changing an adjacent frame can still invalidate an interpolated clip.
+2. Add character, scene and prop references from disk or saved boards. The app accepts up to four references for Gemini, Grok and MiniMax H3-Image, or one character for image-01. Edit prompts, replace images, compare the previous image, and lock shot settings. Locks preserve stills. Changing an adjacent frame can still invalidate an interpolated clip.
 3. Choose first/last-frame interpolation, a standalone shot, a local still hold or MiniMax H3 reference generation. Preview the timing locally. The optional estimate uses selected [MiniMax output rates](https://platform.minimax.io/docs/pricing/overview) from 2026-12-16.
 4. Render one clip or assemble the entire film. The board is saved before submission. After an interruption, load the same gallery item and resume. Completed clips are reused, and recorded operation IDs are polled before resubmitting. Duplicate work is coalesced within one backend process. Check the provider dashboard if a connection drops before its task ID is received. Clearing logs does not clear the cache.
 5. Optionally submit a compressed clip, its opening reference and motion description to Gemini for a timestamped review. This can incur fees. Mix voice and music on the assembled file using MP3 or WAV tracks up to 32 MiB each, both starting at zero. Save a separate mix. Portable v2 JSON includes the current stills, references and script up to 128 MiB. Keep audio, videos, alternate stills and task history separately.
@@ -42,7 +42,7 @@ After installing both app packages, run `npm ci` inside `e2e`. Set `CHROMIUM_PAT
 ## Tech Stack
 - **Frontend**: React, Vite, Mantine UI (Component Library)
 - **Backend**: Node.js (Express), better-sqlite3 (High-performance data storage), FFmpeg (Video stitching)
-- **AI services** include Gemini, Vertex AI Veo, MiniMax, Ollama and ComfyUI
+- **AI services** include Gemini, Vertex AI Veo, MiniMax, Grok, Ollama and ComfyUI
 
 ## Directory Structure
 ```
@@ -91,6 +91,18 @@ MINIMAX_VIDEO_RESOLUTION=2K
 With `LLM_PROVIDER=minimax`, text defaults to `MiniMax-M3.1-Flash`. Explicit model selections are preserved. Flash uses adaptive thinking with `MINIMAX_TEXT_REASONING_EFFORT` set to low, medium, high, xhigh or max (default). M3 still accepts `MINIMAX_TEXT_THINKING=disabled`. M4 ignores that legacy value. See [MiniMax text models](https://platform.minimax.io/docs/guides/text-generation).
 
 Setting `MINIMAX_API_KEY` selects MiniMax for images and video unless those providers are explicitly set. See `backend/.env.example` for all options.
+
+## Optional Grok API
+
+Set `XAI_API_KEY` in `backend/.env`, select only the stages you want, and restart the backend. The key alone does not change the active providers. Each enabled stage sends its input text or images to xAI and may incur charges. Review your draft before generating media.
+
+| Setting | Purpose | Default model |
+| --- | --- | --- |
+| `LLM_PROVIDER=grok` | [Structured storyboards and transition analysis](https://docs.x.ai/developers/model-capabilities/text/structured-outputs) | `grok-4.7` |
+| `IMAGE_PROVIDER=grok` | [Image generation and edits](https://docs.x.ai/developers/model-capabilities/images/multi-image-editing) with up to four references per shot | `grok-imagine-image-2.0` |
+| `VIDEO_PROVIDER=grok` | [Single-frame or first/last-frame video](https://docs.x.ai/developers/model-capabilities/video/generation) | `grok-imagine-video-1.5` |
+
+Use 720p or 480p for first/last-frame shots. See `backend/.env.example` for model, resolution and audio options. Retrying the same shot resumes a recorded job ID. If the initial submission failed before returning an ID, check the provider dashboard first. This integration uses the API only and never launches Grok Build CLI or reads CLI login credentials.
 
 ## Quick Start (Recommended)
 No need to start backend and frontend separately. Run from the root directory:

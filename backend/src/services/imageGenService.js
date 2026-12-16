@@ -1,3 +1,4 @@
+const grok = require('./grokClient');
 const { comfyImage } = require('./comfyImage');
 const { fetch } = require('undici');
 const { models, hasKey, gemini } = require('./models');
@@ -57,6 +58,23 @@ async function miniMaxImage(model, prompt, parts) {
   return Buffer.from(await image.arrayBuffer());
 }
 
+async function grokImage(model, prompt, parts) {
+  const images = parts.map(part => ({ type: 'image_url', url: dataUri(part) }));
+  const input = images.length === 1 ? { image: images[0] } : images.length ? { images } : {};
+  const json = await grok.request(images.length ? '/images/edits' : '/images/generations', {
+    method: 'POST',
+    body: JSON.stringify({
+      model, prompt, ...input, n: 1, aspect_ratio: '16:9',
+      resolution: process.env.XAI_IMAGE_RESOLUTION?.trim() || '1k', response_format: 'b64_json',
+    }),
+  });
+  const result = json.data?.[0];
+  if (result?.respect_moderation === false) throw new Error('Grok 图片未通过内容审核');
+  if (result?.b64_json) return Buffer.from(result.b64_json.replace(/^data:[^,]+,/, ''), 'base64');
+  if (result?.url) return grok.download(result.url);
+  throw new Error('Grok 未返回图片');
+}
+
 async function generateImage({ prompt, previousStyleHint, style, references, heroSubject, scale }) {
   const { imageProvider, image } = models();
   const refs = referencesFor(references);
@@ -71,6 +89,7 @@ async function generateImage({ prompt, previousStyleHint, style, references, her
     ...refs.map((ref, i) => 'Image ' + (i + 1) + ' is a ' + ref.kind + ' reference: ' + ref.name + ' ' + ref.traits),
     'Frame: ' + prompt,
   ].filter(Boolean).join('\n');
+  if (imageProvider === 'grok') return storeImage(await grokImage(image, text, parts));
   if (imageProvider === 'comfyui') return storeImage(await comfyImage(text, parts));
   if (imageProvider === 'minimax') return storeImage(await miniMaxImage(image, text, parts));
   if (imageProvider !== 'gemini' || !hasKey(process.env.GEMINI_API_KEY)) throw new Error('请先配置图片模型和密钥');

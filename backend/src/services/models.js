@@ -1,4 +1,5 @@
 const { GoogleGenAI } = require('@google/genai');
+const grok = require('./grokClient');
 
 const retired = new Map([
   ['gemini-3-pro-preview', 'gemini-3.1-pro-preview'],
@@ -17,19 +18,23 @@ const autoProvider = (name, fallback) => configured(name,
 function models() {
   const imageProvider = autoProvider('IMAGE_PROVIDER', 'gemini');
   const videoProvider = autoProvider('VIDEO_PROVIDER', 'vertex');
+  const { imageModel, videoModel } = grok.getConfig();
+  const images = {
+    gemini: [configured('GEMINI_IMAGE_MODEL', 'gemini-3-pro-image'), hasKey(process.env.GEMINI_API_KEY)],
+    minimax: [configured('MINIMAX_IMAGE_MODEL', 'image-01'), hasKey(process.env.MINIMAX_API_KEY)],
+    comfyui: ['ComfyUI', Boolean(process.env.COMFYUI_WORKFLOW || process.env.COMFYUI_REFERENCE_WORKFLOW)],
+    grok: [imageModel, grok.hasApiKey()],
+  };
+  const [image, imageAvailable] = Object.hasOwn(images, imageProvider) ? images[imageProvider] : [null, false];
+  const video = videoProvider === 'grok' ? videoModel
+    : videoProvider === 'minimax' ? configured('MINIMAX_VIDEO_MODEL', 'MiniMax-H3')
+    : configured('VERTEX_VEO_MODEL', configured('VERTEX_VEO_MODEL_ID', 'veo-3.1-generate-001'))
+        .replace(/^publishers\/google\/models\//, '');
   return {
     review: hasKey(process.env.GEMINI_API_KEY) ? configured('GEMINI_REVIEW_MODEL', 'gemini-3.8-flash') : null,
     text: configured('GEMINI_TEXT_MODEL', 'gemini-3.8-flash'),
     transition: configured('GEMINI_TRANSITION_MODEL', configured('GEMINI_MODEL', 'gemini-3.5-flash-lite')),
-    imageProvider,
-    imageAvailable: imageProvider === 'comfyui' ? Boolean(process.env.COMFYUI_WORKFLOW || process.env.COMFYUI_REFERENCE_WORKFLOW)
-      : imageProvider === 'minimax' ? hasKey(process.env.MINIMAX_API_KEY) : hasKey(process.env.GEMINI_API_KEY),
-    image: imageProvider === 'comfyui' ? 'ComfyUI' : imageProvider === 'minimax' ? configured('MINIMAX_IMAGE_MODEL', 'image-01')
-      : configured('GEMINI_IMAGE_MODEL', 'gemini-3-pro-image'),
-    videoProvider,
-    video: videoProvider === 'minimax' ? configured('MINIMAX_VIDEO_MODEL', 'MiniMax-H3')
-      : configured('VERTEX_VEO_MODEL', configured('VERTEX_VEO_MODEL_ID', 'veo-3.1-generate-001'))
-        .replace(/^publishers\/google\/models\//, ''),
+    imageProvider, image, imageAvailable, videoProvider, video,
   };
 }
 

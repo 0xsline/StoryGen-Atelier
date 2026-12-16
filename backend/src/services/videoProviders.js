@@ -4,7 +4,9 @@ const { log } = require('../utils/logger');
 const { readImage } = require('./assets');
 const { models, hasKey } = require('./models');
 
-class TerminalFailure extends Error {}
+const { TerminalFailure } = require('./videoErrors');
+const grok = require('./grokClient');
+const grokVideo = require('./grokVideoService');
 
 const startVideoJobVertex = async ({ prompt, model, firstFrame, lastFrame, durationSeconds }) => {
   const projectId = process.env.VERTEX_PROJECT_ID;
@@ -278,6 +280,7 @@ const pollMiniMaxVideoTask = async (taskId, maxAttempts = 60, delayMs = 10000) =
 
 function settings() {
   const { videoProvider: provider, video: model } = models();
+  if (provider === 'grok') return { provider, ...grokVideo.settings() };
   if (provider === 'minimax') {
     const limited = isMiniMaxH3Max(model) || /-(lite|highspeed)$/i.test(model);
     const resolution = process.env.MINIMAX_VIDEO_RESOLUTION || (limited ? '768P' : '2K');
@@ -300,6 +303,7 @@ async function submit(plan) {
   const { first, last, provider, duration, model, prompt, resolution } = plan;
   const input = { prompt, model, durationSeconds: duration, resolution,
     firstFrame: frame(first), lastFrame: frame(last) };
+  if (provider === 'grok') return grokVideo.submit(input, { plan });
   if (provider === 'minimax' && plan.mode === 'reference') {
     input.referenceMedia = [first, ...plan.references].map(ref => {
       const part = readImage(ref);
@@ -313,6 +317,7 @@ async function submit(plan) {
 }
 
 async function download(plan, taskId) {
+  if (plan.provider === 'grok') return grok.download(await grokVideo.pollUntilDone(taskId));
   if (plan.provider === 'minimax') {
     const url = await pollMiniMaxVideoTask(taskId);
     const res = await fetch(url);

@@ -5,6 +5,7 @@ const { fetch, Agent } = require('undici');
 const localModels = new Agent();
 const { validateShots, validText, transitionSchema, durations } = require('./shotSchema');
 const miniMaxTextService = require('./minimaxTextService');
+const grokTextService = require('./grokTextService');
 const { log } = require('../utils/logger');
 const fs = require('fs');
 const path = require('path');
@@ -44,22 +45,30 @@ const retry = async (fn, attempts = 2, delayMs = 400) => {
   throw lastErr;
 };
 
-const isOllama = () => process.env.LLM_PROVIDER?.trim().toLowerCase() === 'ollama';
-const isMiniMaxTextProvider = () => (process.env.LLM_PROVIDER || '').trim().toLowerCase() === 'minimax';
+const textProvider = () => process.env.LLM_PROVIDER?.trim().toLowerCase() || 'gemini';
 
-const hasConfiguredTextApiKey = () => isOllama() || (
-  isMiniMaxTextProvider()
-    ? miniMaxTextService.hasApiKey()
-    : hasKey(process.env.GEMINI_API_KEY)
-);
+function hasConfiguredTextApiKey() {
+  switch (textProvider()) {
+    case 'ollama': return true;
+    case 'grok': return grokTextService.hasApiKey();
+    case 'minimax': return miniMaxTextService.hasApiKey();
+    case 'gemini': return hasKey(process.env.GEMINI_API_KEY);
+    default: return false;
+  }
+}
 
-const getConfiguredTextModel = (fallbackModel = '') => (
-  isOllama() ? (process.env.OLLAMA_MODEL || 'qwen3:4b-instruct') :
-    isMiniMaxTextProvider() ? miniMaxTextService.getModel() : fallbackModel
-);
+function getConfiguredTextModel(fallbackModel = '') {
+  switch (textProvider()) {
+    case 'ollama': return process.env.OLLAMA_MODEL || 'qwen3:4b-instruct';
+    case 'grok': return grokTextService.getModel();
+    case 'minimax': return miniMaxTextService.getModel();
+    case 'gemini': return fallbackModel;
+    default: return null;
+  }
+}
 
 const generateTextContent = async (promptParts, model, schema) => {
-  if (isOllama()) {
+  if (textProvider() === 'ollama') {
     const host = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
     const content = promptParts.map(p => p.text || '').join('\n');
     const images = promptParts.filter(p => p.inlineData).map(p => p.inlineData.data);
@@ -76,7 +85,8 @@ const generateTextContent = async (promptParts, model, schema) => {
     if (lines.some(row => row.error) || !lines.at(-1)?.done) throw new Error('Ollama 返回不完整，请检查本地服务');
     return lines.map(row => row.message?.content || '').join('');
   }
-  if (isMiniMaxTextProvider()) return miniMaxTextService.generateContent(promptParts);
+  if (textProvider() === 'grok') return grokTextService.generateContent(promptParts, { schema });
+  if (textProvider() === 'minimax') return miniMaxTextService.generateContent(promptParts);
   const response = await gemini(model, promptParts, {
     responseMimeType: 'application/json', responseJsonSchema: schema,
   });

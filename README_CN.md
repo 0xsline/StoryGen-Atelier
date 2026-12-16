@@ -8,7 +8,7 @@ AI 辅助的分镜与视频工作台。可以从一句话生成镜头，也可�
 ## 从分镜到成片
 
 1. **建立分镜**。未配置文本服务时，首页提供「手写分镜」和「示例项目」。选择《灯塔来信》可直接预演 4 镜、20 秒的故事，《山海之间》支持将 4 张照片循环编排为 2–12 镜。两种示例都能在本地合成。配置模型后，剧本输出会校验镜头数量、顺序、重复内容、动作、剪辑方式和时长。校验失败会尝试一次修正。
-2. **选择参考图**。上传角色、场景或道具图，也可从当前分镜和已保存项目中选择素材。Gemini 和 MiniMax H3-Image 在本应用中每镜最多四张，image-01 支持一张角色图。没有手工指定时，Gemini 和 MiniMax 默认参考成功生成的第一镜。各镜可编辑画面提示、重绘、替换、切回上一版图片和锁定。锁定保护画面与参数，关联镜头变化仍可能影响过渡片段。
+2. **选择参考图**。上传角色、场景或道具图，也可从当前分镜和已保存项目中选择素材。Gemini、Grok 和 MiniMax H3-Image 在本应用中每镜最多四张，image-01 支持一张角色图。没有手工指定时，Gemini 和 MiniMax 默认参考成功生成的第一镜。各镜可编辑画面提示、重绘、替换、切回上一版图片和锁定。锁定保护画面与参数，关联镜头变化仍可能影响过渡片段。
 3. **决定剪辑方式**。首尾帧连接相邻图片，独立镜头只使用当前图，本地定格用 FFmpeg 生成静止画面。MiniMax H3 的参考生成模式使用当前图与所选参考图，和首尾帧互斥。最后一镜不使用首尾帧。静帧预演不调用模型。
 4. **按需生成**。界面显示已复用、本地处理和新生成秒数。价格仅按 [MiniMax 国际站](https://platform.minimax.io/docs/pricing/overview) 2026-12-16 的部分型号输出单价估算。可以只生成一段，也可直接合成。首次提交前会保存到项目库。缺图时先修复，已完成的片段会复用。服务重启后从项目库载入，重新点击生成会先使用已记录的任务 ID。清空日志不会清除缓存。“换一版”会使该片段在下次生成时重新计费。
 5. **审片与交付**。配置 Gemini 后，可手动把单段压缩视频及参考帧、运镜说明发送到 Gemini 审片，可能产生费用。结果可按秒定位，不会触发自动重生成。导出成片后，可分别上传旁白和音乐（MP3/WAV，每轨 32 MiB 以内），设定音量并另存混音版本。音轨从片头开始。导出 v2 工程会将当前分镜图片、参考图和台词打包成 JSON（上限 128 MiB）。新机器可直接导入。备选图、音频、视频及任务记录仍需另存。图片与音频保存在本机，删除项目库条目不会删除共享素材。
@@ -58,7 +58,7 @@ macOS 默认调用本机 `say`，需安装对应的普通话音色。其他系�
 ## 技术栈
 - **前端**: React, Vite, Mantine UI (组件库)
 - **后端**: Node.js (Express), better-sqlite3 (高性能数据存储), FFmpeg (视频拼接)
-- **AI 服务** 支持 Gemini、Vertex AI Veo、MiniMax、Ollama 和 ComfyUI
+- **AI 服务** 支持 Gemini、Vertex AI Veo、MiniMax、Grok、Ollama 和 ComfyUI
 
 ## 目录结构
 ```
@@ -107,6 +107,18 @@ MINIMAX_VIDEO_RESOLUTION=2K
 设置 `LLM_PROVIDER=minimax` 后，未指定文本模型时使用 `MiniMax-M3.1-Flash`。已有的显式模型选择保持不变。Flash 始终开启自适应思考，`MINIMAX_TEXT_REASONING_EFFORT` 支持 low、medium、high、xhigh 和 max（默认）。M3 仍可用 `MINIMAX_TEXT_THINKING=disabled` 关闭思考，M4 会忽略这个旧值。详见 [MiniMax 文本模型](https://platform.minimax.io/docs/guides/text-generation)。
 
 配置 `MINIMAX_API_KEY` 后，未显式设置的图片和视频服务会自动选择 MiniMax。其余设置见 `backend/.env.example`。
+
+## 可选的 Grok API
+
+在 `backend/.env` 设置 `XAI_API_KEY`，只把需要的阶段设为 `grok`，然后重启后端。仅填写密钥不会自动切换。启用的阶段会把相应的文本或图像发送到 xAI，可能产生费用。请先审阅草稿，再提交生成。
+
+| 配置 | 用途 | 默认模型 |
+| --- | --- | --- |
+| `LLM_PROVIDER=grok` | [结构化分镜与转场分析](https://docs.x.ai/developers/model-capabilities/text/structured-outputs) | `grok-4.7` |
+| `IMAGE_PROVIDER=grok` | [生图与参考图编辑](https://docs.x.ai/developers/model-capabilities/images/multi-image-editing)，每镜最多四张参考图 | `grok-imagine-image-2.0` |
+| `VIDEO_PROVIDER=grok` | [独立镜头与首尾帧视频](https://docs.x.ai/developers/model-capabilities/video/generation) | `grok-imagine-video-1.5` |
+
+首尾帧使用 720p 或 480p。可在 `backend/.env.example` 查看模型、分辨率和生成音频的开关。中断后再次生成同一段，会先查询已保存的任务号。如果首次提交时未能收到任务号，请先检查服务商控制台。此集成只调用 API，不启动 Grok Build CLI，也不读取 CLI 登录凭据。
 
 ## 快速启动 (推荐)
 无需分别启动前后端，直接在根目录运行：
