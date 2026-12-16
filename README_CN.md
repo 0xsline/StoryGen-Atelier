@@ -74,7 +74,7 @@ backend.log / frontend.log 运行期日志
 - ffmpeg
 - **Google Cloud 项目**：使用 Veo 时启用 **Vertex AI API**（Veo 模型用于视频生成）
 - **Gemini API Key（可选）**：选择 Gemini 时用于分镜、图像生成或审片
-- **MiniMax API Key（可选）**：配置后文本 / 帧图 / 片段可改走 MiniMax-M3 / image-01 / MiniMax-H3
+- **MiniMax API Key（可选）**：配置后文本 / 帧图 / 片段可改走 MiniMax-M3.1-Flash / image-01 / MiniMax-H3
 
 ## 环境变量
 在 `backend/.env`（可复制 `.env.example`）配置：
@@ -93,8 +93,10 @@ VERTEX_VEO_MODEL=veo-3.1-generate-001
 # MiniMax（可选：文本 / 图像 / 视频）
 MINIMAX_API_KEY=
 MINIMAX_API_REGION=global_en   # global_en -> api.minimax.io，cn_zh -> api.minimaxi.com
-LLM_PROVIDER=                  # 设为 "minimax" 时，分镜与转场文本走 MiniMax-M3
-MINIMAX_TEXT_MODEL=MiniMax-M3
+LLM_PROVIDER=                  # 设为 "minimax" 时，分镜与转场文本走 MiniMax
+MINIMAX_TEXT_MODEL=MiniMax-M3.1-Flash
+MINIMAX_TEXT_THINKING=
+MINIMAX_TEXT_REASONING_EFFORT=max
 IMAGE_PROVIDER=                # 设为 "minimax" 时，分镜帧图走 image-01
 MINIMAX_IMAGE_MODEL=image-01
 VIDEO_PROVIDER=                # 设为 "minimax" 时，视频片段走 MiniMax-H3（替代 Vertex Veo）
@@ -102,7 +104,9 @@ MINIMAX_VIDEO_MODEL=MiniMax-H3
 MINIMAX_VIDEO_RESOLUTION=2K
 ```
 
-MiniMax 为可选路径：三个 PROVIDER 变量留空即沿用 Gemini/Vertex；图像与视频在配置 `MINIMAX_API_KEY` 后会自动切换。其余变量（M3 思考开关、区域/host 覆盖、时长与比例、回调地址等）见 `backend/.env.example`。
+设置 `LLM_PROVIDER=minimax` 后，未指定文本模型时使用 `MiniMax-M3.1-Flash`。已有的显式模型选择保持不变。Flash 始终开启自适应思考，`MINIMAX_TEXT_REASONING_EFFORT` 支持 low、medium、high、xhigh 和 max（默认）。M3 仍可用 `MINIMAX_TEXT_THINKING=disabled` 关闭思考，M4 会忽略这个旧值。详见 [MiniMax 文本模型](https://platform.minimax.io/docs/guides/text-generation)。
+
+配置 `MINIMAX_API_KEY` 后，未显式设置的图片和视频服务会自动选择 MiniMax。其余设置见 `backend/.env.example`。
 
 ## 快速启动 (推荐)
 无需分别启动前后端，直接在根目录运行：

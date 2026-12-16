@@ -58,7 +58,7 @@ backend.log / frontend.log Runtime logs
 - ffmpeg
 - **Google Cloud Project**: For Veo, enable **Vertex AI API** (Veo model used for video generation)
 - **Gemini API Key (optional)** for Gemini scripting, images and review
-- **MiniMax API Key (optional)**: Switch text, frames, or clips to MiniMax-M3 / image-01 / MiniMax-H3
+- **MiniMax API Key (optional)**: Switch text, frames, or clips to MiniMax-M3.1-Flash / image-01 / MiniMax-H3
 
 ## Environment Variables
 Configure in `backend/.env` (copy from `.env.example`):
@@ -77,8 +77,10 @@ VERTEX_VEO_MODEL=veo-3.1-generate-001
 # MiniMax (optional text / image / video provider)
 MINIMAX_API_KEY=
 MINIMAX_API_REGION=global_en   # global_en -> api.minimax.io, cn_zh -> api.minimaxi.com
-LLM_PROVIDER=                  # "minimax" routes storyboard + transition text to MiniMax-M3
-MINIMAX_TEXT_MODEL=MiniMax-M3
+LLM_PROVIDER=                  # "minimax" routes storyboard + transition text to MiniMax
+MINIMAX_TEXT_MODEL=MiniMax-M3.1-Flash
+MINIMAX_TEXT_THINKING=
+MINIMAX_TEXT_REASONING_EFFORT=max
 IMAGE_PROVIDER=                # "minimax" uses image-01 for storyboard frames
 MINIMAX_IMAGE_MODEL=image-01
 VIDEO_PROVIDER=                # "minimax" generates clips with MiniMax-H3 instead of Vertex Veo
@@ -86,7 +88,9 @@ MINIMAX_VIDEO_MODEL=MiniMax-H3
 MINIMAX_VIDEO_RESOLUTION=2K
 ```
 
-MiniMax is optional: leave `LLM_PROVIDER` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` empty to keep Gemini and Vertex, and image/video switch to MiniMax automatically once `MINIMAX_API_KEY` is set. `backend/.env.example` lists the remaining knobs (M3 thinking control, regional/host overrides, duration/ratio, callback URL).
+With `LLM_PROVIDER=minimax`, text defaults to `MiniMax-M3.1-Flash`. Explicit model selections are preserved. Flash uses adaptive thinking with `MINIMAX_TEXT_REASONING_EFFORT` set to low, medium, high, xhigh or max (default). M3 still accepts `MINIMAX_TEXT_THINKING=disabled`. M4 ignores that legacy value. See [MiniMax text models](https://platform.minimax.io/docs/guides/text-generation).
+
+Setting `MINIMAX_API_KEY` selects MiniMax for images and video unless those providers are explicitly set. See `backend/.env.example` for all options.
 
 ## Quick Start (Recommended)
 No need to start backend and frontend separately. Run from the root directory:
