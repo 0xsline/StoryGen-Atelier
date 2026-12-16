@@ -102,8 +102,7 @@ const generateContent = async (promptParts, options = {}) => {
   });
 
   if (!response.ok) {
-    const details = (await response.text()).slice(0, 500);
-    throw new Error(`MiniMax text request failed: ${response.status} ${details}`);
+    throw new Error(`MiniMax text request failed: ${response.status}`);
   }
 
   const json = await response.json();

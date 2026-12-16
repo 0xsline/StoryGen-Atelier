@@ -20,7 +20,9 @@ frontend/dist/
 backend/data/videos/*
 !backend/data/videos/.gitkeep
 backend/data/tmp/
-backend/data/gallery.db
+backend/data/assets/
+backend/data/director-eval.json
+backend/data/gallery.db*
 backend/data/gallery.json
 
 .claude/
@@ -28,3 +30,8 @@ backend/data/gallery.json
 # OS / editor
 .DS_Store
 *.swp
+
+# Local Playwright runs
+e2e/.data/
+e2e/test-results/
+e2e/playwright-report/

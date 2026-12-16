@@ -1,157 +1,129 @@
-const llmService = require('../services/llmService');
-const imageGenService = require('../services/imageGenService');
-const videoService = require('../services/videoService');
-const storyboardLogStore = require('../services/storyboardLogStore');
-const { log } = require('../utils/logger');
+const director = require('../services/director');
+const speech = require('../services/speech');
+const llm = require('../services/llmService');
+const images = require('../services/imageGenService');
+const media = require('../services/media');
+const video = require('../services/videoService');
+const logs = require('../services/storyboardLogStore');
+const { importImage, resolveAsset } = require('../services/assets');
+const { models } = require('../services/models');
+const { validText } = require('../services/shotSchema');
+
+exports.config = (_req, res) => {
+  const config = models();
+  res.json({ ...config, voice: speech.config(), text: llm.getConfiguredTextModel(config.text), demo: !llm.hasConfiguredTextApiKey() });
+};
+
+exports.upload = (req, res) => {
+  try { res.json(importImage(req.body?.image)); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+};
 
 exports.generateStoryboard = async (req, res) => {
-  const { sentence, shotCount, style } = req.body;
-
-  if (!sentence) {
-    return res.status(400).json({ error: 'Sentence is required' });
+  const { sentence, shotCount = 6, style, references = [], planOnly, targetDuration, manual } = req.body || {};
+  if (!validText(sentence) || !Number.isInteger(shotCount) || shotCount < 2 || shotCount > 12) {
+    return res.status(400).json({ error: '请输入故事并选择 2 至 12 个分镜' });
   }
-
-  const normalizedShotCount = Number.isInteger(shotCount) ? Math.min(Math.max(shotCount, 2), 12) : undefined;
-  const requestedShots = normalizedShotCount || 6;
-  const startTime = Date.now();
-  const logId = storyboardLogStore.createLog({
-    sentence,
-    requestedShots,
-    style,
-    model: llmService.getConfiguredTextModel(
-      process.env.GEMINI_TEXT_MODEL || "gemini-3-pro-preview"
-    ),
-  });
-
+  if (targetDuration != null && (!Number.isInteger(targetDuration) || targetDuration % 2 ||
+      targetDuration < shotCount * 4 || targetDuration > shotCount * 8)) {
+    return res.status(400).json({ error: '目标总时长无效' });
+  }
+  let refs;
   try {
-    log('storyboard_generate_start', { sentencePreview: sentence.slice(0, 80), requestedShots: shotCount, style, storyboardLogId: logId });
-
-    // Step 1: Generate storyboard prompts using LLM service
-    const storyboardPrompts = await llmService.generatePrompts(sentence, requestedShots, style);
-
-    // Step 2: Generate images for each prompt using image generation service
-    const storyboardWithImages = [];
-    let previousStyleHint = '';
-    let referenceImageBase64 = null;
-    let heroSubject = '';
-    
-    // Extract heroSubject from first shot if available
-    if (storyboardPrompts.length > 0 && storyboardPrompts[0].heroSubject) {
-      heroSubject = storyboardPrompts[0].heroSubject;
-    }
-    
-    for (let i = 0; i < storyboardPrompts.length; i++) {
-      const shot = storyboardPrompts[i];
-      let imageUrl = shot.imageUrl;
-      if (!imageUrl) {
-        // For shot 1, no reference image; for subsequent shots, use first shot's image as reference
-        imageUrl = await imageGenService.generateImage(
-          shot.prompt, 
-          previousStyleHint, 
-          style,
-          i > 0 ? referenceImageBase64 : null,
-          heroSubject
-        );
-        
-        // Store first shot's image as reference for subsequent shots
-        if (i === 0 && imageUrl && imageUrl.startsWith('data:')) {
-          referenceImageBase64 = imageUrl.split(',')[1];
-        }
+    refs = images.referencesFor(references);
+    const names = refs.filter(r => r.kind === 'character').map(r => r.name);
+    if (names.some(n => ['', 'silent', 'narrator'].includes(n)) || new Set(names).size < names.length) throw new Error('请为每个角色设置不同的名称');
+  }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  const start = Date.now();
+  const id = logs.createLog({ sentence, requestedShots: shotCount, style,
+    model: manual ? 'manual' : llm.getConfiguredTextModel(models().text) });
+  try {
+    const prompts = manual ? director.manual(sentence, shotCount, refs, targetDuration) :
+      await llm.generatePrompts(sentence, shotCount, style, refs, targetDuration);
+    const storyboard = [];
+    for (const [i, shot] of prompts.entries()) {
+      const first = storyboard[0];
+      const selected = refs.length ? (shot.references || refs) : !first?.assetId || shot.demo ||
+        models().imageProvider === 'comfyui' ? [] :
+        [{ kind: 'character', name: '首镜人物', assetId: first.assetId, imageUrl: first.imageUrl }];
+      if ((manual || planOnly) && !shot.demo) {
+        storyboard.push({ ...shot, references: selected, status: 'draft', autoReference: !manual && !refs.length });
+        continue;
       }
-      storyboardWithImages.push({ ...shot, imageUrl });
-      previousStyleHint = shot.prompt;
+      try {
+        const asset = shot.demo ? resolveAsset(shot) : await images.generateImage({
+          prompt: shot.prompt, scale: shot.scale, previousStyleHint: prompts[i - 1]?.mode === 'flow' ? prompts[i - 1].prompt : '',
+          heroSubject: prompts[0].heroSubject, style, references: selected,
+        });
+        storyboard.push({ ...shot, ...asset, status: 'ready', references: selected });
+      } catch (error) {
+        storyboard.push({ ...shot, references: selected, status: 'failed', error: error.message });
+      }
     }
-
-    const duration = Date.now() - startTime;
-    storyboardLogStore.updateLog(logId, {
-      status: 'completed',
-      storyboard: storyboardWithImages,
-      generatedShots: storyboardWithImages.length,
-      duration,
-    });
-
-    log('storyboard_generate_success', { shots: storyboardWithImages.length, style, requestedShots: shotCount, storyboardLogId: logId });
-
-    res.json({ storyboard: storyboardWithImages });
+    const generatedShots = storyboard.filter(s => s.status === 'ready').length;
+    const status = storyboard.every(s => s.status === 'draft') ? 'draft' : generatedShots === shotCount ? 'completed' : generatedShots ? 'partial' : 'error';
+    logs.updateLog(id, { status, storyboard, generatedShots, duration: Date.now() - start,
+      errorMessage: status !== 'draft' && generatedShots < shotCount ? (shotCount - generatedShots) + ' 张图片生成失败' : null });
+    res.json({ storyboard, generatedShots, status });
   } catch (error) {
-    console.error('Error generating storyboard:', error);
-    const duration = Date.now() - startTime;
-    storyboardLogStore.updateLog(logId, {
-      status: 'error',
-      errorMessage: error.message,
-      duration,
-    });
-    log('storyboard_generate_error', { message: error.message, storyboardLogId: logId });
-    res.status(500).json({ error: 'Failed to generate storyboard' });
-  }
-};
-
-exports.generateVideoFromStoryboard = async (req, res) => {
-  const { storyboard } = req.body;
-
-  if (!storyboard || !Array.isArray(storyboard) || storyboard.length === 0) {
-    return res.status(400).json({ error: 'Valid storyboard is required' });
-  }
-
-  try {
-    log('generate_video_from_storyboard_start', { shots: storyboard.length });
-    
-    // Use the new full video generation logic (Interpolation Chain)
-    // This replaces the old planSegments + generateSequencedVideo flow
-    const videoUrl = await videoService.generateFullVideoFromShots(storyboard);
-    
-    log('generate_video_from_storyboard_success', { shots: storyboard.length, videoUrl });
-    res.json({ videoUrl });
-  } catch (error) {
-    console.error('Error generating video:', error);
-    res.status(500).json({ error: error.message || 'Failed to generate video' });
-  }
-};
-
-// Deprecated/Legacy endpoints - can be removed or stubbed
-exports.planChunks = async (req, res) => {
-    res.status(410).json({ error: "Endpoint deprecated. Auto-planning is now internal." });
-};
-
-exports.generateVideosForSegments = async (req, res) => {
-     res.status(410).json({ error: "Endpoint deprecated. Use generateVideoFromStoryboard." });
-};
-
-exports.stitchVideos = async (req, res) => {
-    // Keep stitch endpoint if frontend uses it separately, otherwise deprecate
-  const { videoUrls } = req.body;
-  if (!Array.isArray(videoUrls) || videoUrls.length === 0) {
-    return res.status(400).json({ error: 'videoUrls array is required' });
-  }
-  try {
-    const stitchedUrl = await videoService.stitchVideos(videoUrls);
-    log('stitch_request', { parts: videoUrls.length, stitchedUrl });
-    res.json({ stitchedUrl });
-  } catch (error) {
-    console.error('Error stitching videos:', error);
-    res.status(500).json({ error: error.message || 'Failed to stitch videos' });
+    logs.updateLog(id, { status: 'error', errorMessage: error.message, duration: Date.now() - start });
+    res.status(502).json({ error: error.message });
   }
 };
 
 exports.regenerateShotImage = async (req, res) => {
-  const { shot, style, referenceImageBase64, heroSubject, previousStyleHint } = req.body;
-
-  if (!shot || !shot.prompt) {
-    return res.status(400).json({ error: 'Shot with prompt is required' });
-  }
-
+  const { shot, style, referenceImageBase64, heroSubject, previousStyleHint } = req.body || {};
+  if (!validText(shot?.prompt) || shot.locked) return res.status(400).json({ error: '请解锁分镜并填写画面提示词' });
   try {
-    const imageUrl = await imageGenService.generateImage(
-      shot.prompt,
-      previousStyleHint || '',
-      style || '',
-      referenceImageBase64 || null,
-      heroSubject || ''
-    );
-
-    res.json({ imageUrl });
+    const references = shot.references || (referenceImageBase64
+      ? [importImage('data:image/png;base64,' + referenceImageBase64)] : []);
+    res.json(await images.generateImage({ prompt: shot.prompt, scale: shot.scale, style, references, previousStyleHint, heroSubject }));
   } catch (error) {
-    console.error('Error regenerating shot image:', error);
-    res.status(500).json({ error: 'Failed to regenerate image' });
+    res.status(502).json({ error: error.message });
   }
+};
+
+exports.preview = (req, res) => {
+  try { res.json({ clips: video.preview(req.body?.storyboard) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+};
+
+exports.generateVideoFromStoryboard = async (req, res) => {
+  const { storyboard, index, expectedKeys } = req.body || {};
+  try { res.json(await video.render(storyboard, { index, expectedKeys })); }
+  catch (error) {
+    res.status(error instanceof video.InvalidPlan ? 400 : 502).json({ error: error.message });
+  }
+};
+
+exports.planChunks = exports.generateVideosForSegments = (_req, res) =>
+  res.status(410).json({ error: 'Use /generate-video or /preview.' });
+
+exports.stitchVideos = async (req, res) => {
+  try { res.json({ stitchedUrl: await video.stitchVideos(req.body?.videoUrls) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+};
+
+exports.review = async (req, res) => {
+  const { storyboard, index, key } = req.body || {};
+  try { res.json(await video.review(storyboard, index, key)); }
+  catch (error) { res.status(error instanceof video.InvalidPlan ? 400 : 502).json({ error: error.message }); }
+};
+
+exports.uploadAudio = async (req, res) => {
+  try { res.json({ id: await media.storeAudio(req.body) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+};
+
+exports.mix = async (req, res) => {
+  const { url, tracks, sourceGain } = req.body || {};
+  try { res.json({ url: await media.mix(url, tracks, sourceGain) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+};
+
+exports.dub = async (req, res) => {
+  const { shots, mapping, allowPaid } = req.body || {};
+  try { res.json(await speech.dub(shots, mapping, allowPaid)); }
+  catch (error) { res.status(400).json({ error: error.message }); }
 };

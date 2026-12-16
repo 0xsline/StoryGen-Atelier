@@ -28,6 +28,7 @@ import {
 } from '@mantine/core';
 
 const statusColors = {
+  partial: 'orange',
   started: 'blue',
   generating: 'yellow',
   stitching: 'orange',
@@ -255,10 +256,10 @@ function VideoLogs({ onBack }) {
         <Group>
           <Button variant="subtle" onClick={onBack} className="logs-action">返回主页</Button>
           <Button variant="light" onClick={fetchLogs} className="logs-action">刷新</Button>
-          <Button variant="light" color="teal" onClick={exportAllLogs} disabled={logs.length === 0} className="logs-action">
+          <Button variant="light" onClick={exportAllLogs} disabled={logs.length === 0} className="logs-action">
             导出全部
           </Button>
-          <Button variant="light" color="red" onClick={handleClearAll} disabled={logs.length === 0} className="logs-action">
+          <Button variant="light" data-intent="danger" onClick={handleClearAll} disabled={logs.length === 0} className="logs-action">
             清空日志
           </Button>
         </Group>
@@ -308,7 +309,7 @@ function VideoLogs({ onBack }) {
                 )}
                 {isVideo && log.finalVideoUrl && (
                   <a href={log.finalVideoUrl} target="_blank" rel="noopener noreferrer">
-                    <Badge color="teal">查看视频</Badge>
+                    <Badge color="gray">查看视频</Badge>
                   </a>
                 )}
               </Group>
@@ -329,10 +330,10 @@ function VideoLogs({ onBack }) {
                 <Button size="xs" variant="light" onClick={() => setSelectedLog(log)}>
                   查看详情
                 </Button>
-                <Button size="xs" variant="light" color="teal" onClick={() => exportLog(log)}>
+                <Button size="xs" variant="light" onClick={() => exportLog(log)}>
                   导出
                 </Button>
-                <Button size="xs" variant="light" color="red" onClick={() => handleDelete(log.id)}>
+                <Button size="xs" variant="light" data-intent="danger" onClick={() => handleDelete(log.id)}>
                   删除
                 </Button>
               </Group>
@@ -359,7 +360,7 @@ function VideoLogs({ onBack }) {
                   <Text size="sm">{new Date(selectedLog.createdAt).toLocaleString()}</Text>
                   <Text size="sm">耗时: {formatDuration(selectedLog.duration)}</Text>
                 </Group>
-                <Button size="xs" variant="light" color="teal" onClick={() => exportLog(selectedLog)}>
+                <Button size="xs" variant="light" onClick={() => exportLog(selectedLog)}>
                   导出此日志
                 </Button>
               </Group>
@@ -377,7 +378,7 @@ function VideoLogs({ onBack }) {
                   {selectedLog.sentence && <Text size="sm">故事：{selectedLog.sentence}</Text>}
                   {selectedLog.style && <Text size="sm">风格：{selectedLog.style}</Text>}
                   <Text size="sm">请求镜头：{selectedLog.requestedShots || '-'}</Text>
-                  <Text size="sm">实际生成：{selectedLog.generatedShots || selectedLog.storyboard?.length || 0}</Text>
+                  <Text size="sm">实际生成：{selectedLog.generatedShots ?? selectedLog.storyboard?.length ?? 0}</Text>
                 </Card>
               )}
 

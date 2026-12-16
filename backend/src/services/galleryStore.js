@@ -1,13 +1,7 @@
 const path = require('path');
 const Database = require('better-sqlite3');
-const fs = require('fs');
-
-const dataDir = path.join(__dirname, '../../data');
+const { dataDir, compactShot } = require('./assets');
 const dbPath = path.join(dataDir, 'gallery.db');
-
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
 
 const db = new Database(dbPath);
 
@@ -44,7 +38,7 @@ const toStory = (row) => ({
   title: row.title,
   createdAt: row.createdAt,
   shotCount: row.shotCount,
-  storyboard: JSON.parse(row.storyboard || '[]'),
+  storyboard: JSON.parse(row.storyboard || '[]').map(compactShot),
   style: row.style || null,
   videos: JSON.parse(row.videos || '[]'),
 });
@@ -56,6 +50,7 @@ const getStories = async () => {
 exports.getStories = getStories;
 
 exports.saveStory = async (story) => {
+  story.storyboard = story.storyboard.map(compactShot);
   db.prepare(
     `INSERT INTO stories (id, title, createdAt, shotCount, storyboard, style, videos)
      VALUES (@id, @title, @createdAt, @shotCount, @storyboard, @style, @videos)

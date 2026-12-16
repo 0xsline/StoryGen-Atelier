@@ -1,39 +1,48 @@
 # StoryGen Atelier
-[English](README_EN.md) | [中文](README_CN.md)
+[English](README_en.md) | [中文](README_CN.md)
 
-AI-assisted storyboard and video generation tool. Uses Gemini for generating storyboard text and frames, Vertex AI Veo for generating transition clips, and ffmpeg for stitching the final video. Built-in logs and gallery management.
+Create and edit storyboards, preview stills, render individual shots, and assemble MP4 files with optional narration and music.
 
 ![All Styles](exampleImg/all.png)
 
-## Features
-- **Storyboard Generation**: Gemini text model generates storyboard scripts, and Gemini image model generates frames; supports custom styles and shot counts.
-- **Video Generation**: Based on the Interpolation Chain of the storyboard, calls Vertex Veo to generate clips and stitches them into a full video using ffmpeg.
-- **Logs Dashboard**: Video logs + Storyboard logs (SQLite persistence), supports viewing, exporting, and clearing.
-- **Gallery**: Save, load, and delete generated storyboards + videos.
-- **Prompt Guide**: Built-in `guide/VideoGenerationPromptGuide.md` for model prompting reference.
+## Workflow
 
-## Core Technology: Video Generation & Stitching Algorithm
-This project uses an **"Interpolation Chain" (Sliding Window)** strategy to transform static storyboard images into a coherent video story. The process is fully automated and consists of three main phases:
+1. Open 示例项目 for a 20-second, four-shot lighthouse story or a landscape sequence with 2–12 shots. Both work without keys. You can also write a script or generate a structured shot list. Invalid lists get one repair attempt. Missing images must be replaced or regenerated before rendering.
+2. Add character, scene and prop references from disk or saved boards. The app accepts up to four references for Gemini and MiniMax H3-Image, or one character for image-01. Edit prompts, replace images, compare the previous image, and lock shot settings. Locks preserve stills. Changing an adjacent frame can still invalidate an interpolated clip.
+3. Choose first/last-frame interpolation, a standalone shot, a local still hold or MiniMax H3 reference generation. Preview the timing locally. The optional estimate uses selected [MiniMax output rates](https://platform.minimax.io/docs/pricing/overview) from 2026-12-16.
+4. Render one clip or assemble the entire film. The board is saved before submission. After an interruption, load the same gallery item and resume. Completed clips are reused, and recorded operation IDs are polled before resubmitting. Duplicate work is coalesced within one backend process. Check the provider dashboard if a connection drops before its task ID is received. Clearing logs does not clear the cache.
+5. Optionally submit a compressed clip, its opening reference and motion description to Gemini for a timestamped review. This can incur fees. Mix voice and music on the assembled file using MP3 or WAV tracks up to 32 MiB each, both starting at zero. Save a separate mix. Portable v2 JSON includes the current stills, references and script up to 128 MiB. Keep audio, videos, alternate stills and task history separately.
 
-### 1. Transition Analysis - Gemini
-The system first iterates through the storyboard list using a sliding window to process each pair of adjacent shots (Shot A → Shot B).
-- **Intelligent Analysis**: Calls the **Gemini** model to analyze the visual content of Shot A and Shot B.
-- **Instruction Generation**: Gemini outputs a specific **Transition Prompt** and a suggested **Duration**, detailing how to smoothly transition from the first frame to the second (e.g., "Slow dolly zoom in while panning right...").
+## Editing a project
 
-### 2. Clip Generation - Vertex AI Veo
-Based on the analysis from step 1, **Vertex AI (Veo model)** is called in parallel to generate video clips.
-- **Intermediate Transitions**: For each pair of shots (A, B), the Gemini-generated prompt + Shot A (start frame) + Shot B (end frame) are sent to Veo to generate a connecting video clip.
-- **Closing Shot**: For the final shot (Shot N), the system generates a separate "Closing Shot" clip, using prompts like "Hold on the final frame with a gentle cinematic finish" to give the story an elegant static or subtle ending.
+Use 继续编辑 to reopen the recent project, or search by title in 项目库. Select the project title to rename it. The editor opens on the board. Use the arrow keys, Home and End on the filmstrip, drag the playhead, or open 网格视图 for the full grid. Edit individual lines in 配音 and check previous exports in 成片.
 
-### 3. Final Assembly - FFmpeg
-Once all clips (transition clips + closing clip) are generated, the backend uses **FFmpeg** for lossless stitching.
-- **Sequence Assembly**: All generated `.mp4` clips are written to a list in chronological order.
-- **Stream Copy**: Uses the `concat` protocol and copy mode (`-c copy`) to quickly merge video streams, avoiding quality loss from re-encoding, and finally outputs the complete `full_story_xxx.mp4` file.
+Save a new project with Ctrl+S or ⌘S. Subsequent shot edits sync to the project library. If a save fails, leave the tab open and retry when the connection returns. The editor prompts before discarding unsaved changes.
+
+## Scripts, local models and voice
+
+- Enable manual mode (手写分镜), write 2–12 lines and upload the frames. Each nonempty line creates one shot. This works without credentials. Each shot defaults to a local hold. A line can include a speaker and dialogue, as in `Two people at the lighthouse | narrator | A letter arrived.` Use `silent` for a silent shot.
+- For local planning, start Ollama, run `ollama pull qwen3:4b-instruct`, set `LLM_PROVIDER=ollama` in `backend/.env`, then restart StoryGen. Override `OLLAMA_URL` and `OLLAMA_MODEL` as needed. Keep the motion prompt when using a text-only model. Automatic analysis of adjacent images requires a vision model. See [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
+- Give each character a unique name and identifying traits. A short story can expand into a board. Matching the requested number of shots with one line or sentence per shot preserves the event order. Review the draft, cast, camera, dialogue and timing before requesting paid images. Planning uses 4/6/8-second slots. The preview reflects any provider-specific rounding. Scene, cast and large scale changes trigger cuts when interpolation could cause artifacts.
+- Select voices and generate a timed WAV and SRT. The default on macOS uses Mandarin system voices via `say`. Other platforms default to disabled. Set `TTS_PROVIDER=off` to disable it or explicitly choose `minimax` with `MINIMAX_API_KEY` and `MINIMAX_SPEECH_MODEL`. The paid option sends lines to [MiniMax](https://platform.minimax.io/docs/api-reference/speech-t2a-http) when selected. Open the assembled video and save a separate mix with the generated voice, a selectable subtitle track and optional music. Regenerate speech after editing dialogue or timing.
+- Run `npm run eval:director` in the backend for an optional 12-script Ollama check. The report at `backend/data/director-eval.json` covers timing, ordering, cast and cuts. No images or videos are generated. The server listens on loopback by default. Configure `HOST` and `FRONTEND_ORIGIN` for non-loopback use behind access controls.
+
+## Optional ComfyUI image generation
+
+Set `IMAGE_PROVIDER=comfyui`, `COMFYUI_URL=http://127.0.0.1:8188` and `COMFYUI_WORKFLOW` to a trusted server-side API-format JSON path. Include `{{prompt}}` in positive prompt text and optionally use `"{{seed}}"` for an integer seed. For references, optionally supply `COMFYUI_REFERENCE_WORKFLOW` with one Load Image input per selected image, using `"{{image1}}"` through `"{{image4}}"` in order. Include a Save Image node. The first saved output is used. [Server routes](https://docs.comfy.org/development/comfyui-server/comms_routes)
+
+## Upgrading
+
+Install dependencies in both packages under Node.js 22+ and restart. Vertex submission and polling share `VERTEX_VEO_MODEL`, with `VERTEX_VEO_MODEL_ID` accepted for older installations. Known retired model IDs are mapped at runtime. See [Gemini deprecations](https://ai.google.dev/gemini-api/docs/deprecations) and [Vertex changes](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/release-notes). The default `VIDEO_CONCURRENCY` is 2 (1–6). Local assets are stored under `backend/data` or `STORYGEN_DATA_DIR`. Set `PUBLIC_API_ORIGIN` without the API path when overriding the server origin. Keep this single-user app on a trusted local network. Run `npm test` in backend and `npm run lint` and `npm run build` in frontend.
+
+## Browser tests
+
+After installing both app packages, run `npm ci` inside `e2e`. Set `CHROMIUM_PATH` to a system browser executable or run `npx playwright install chromium`. Use `npm test` for script entry, image uploads, local assembly, project import/export, cache reuse, keyboard navigation, touch layouts, save recovery and a mocked AI draft. Set `TEST_OLLAMA=1` for the additional live model test. The suite uses ports 15305 and 15818 and stores fixtures under `e2e/.data`. It does not load the backend .env. You can pass `OLLAMA_URL` and `OLLAMA_MODEL` as environment variables.
 
 ## Tech Stack
 - **Frontend**: React, Vite, Mantine UI (Component Library)
-- **Backend**: Node.js (Express), better-sqlite3 (High-performance data storage), fluent-ffmpeg (Video stitching)
-- **AI Services**: Google Gemini (Text/Image), Google Vertex AI Veo (Video Generation)
+- **Backend**: Node.js (Express), better-sqlite3 (High-performance data storage), FFmpeg (Video stitching)
+- **AI services** include Gemini, Vertex AI Veo, MiniMax, Ollama and ComfyUI
 
 ## Directory Structure
 ```
@@ -45,10 +54,10 @@ backend.log / frontend.log Runtime logs
 ```
 
 ## Requirements
-- Node.js 18+, npm
+- Node.js 22+, npm
 - ffmpeg
-- **Google Cloud Project**: Must enable **Vertex AI API** (Veo model used for video generation)
-- **Gemini API Key**: Used for storyboard script and image generation
+- **Google Cloud Project**: For Veo, enable **Vertex AI API** (Veo model used for video generation)
+- **Gemini API Key (optional)** for Gemini scripting, images and review
 - **MiniMax API Key (optional)**: Switch text, frames, or clips to MiniMax-M3 / image-01 / MiniMax-H3
 
 ## Environment Variables
@@ -56,12 +65,14 @@ Configure in `backend/.env` (copy from `.env.example`):
 ```
 PORT=3005
 GEMINI_API_KEY=your_gemini_api_key
-GEMINI_TEXT_MODEL=gemini-3-pro-preview
-GEMINI_IMAGE_MODEL=gemini-3-pro-image-preview
-# Vertex AI (Required for video generation)
-VERTEX_PROJECT_ID=your_gcp_project_id
+GEMINI_TEXT_MODEL=gemini-3.8-flash
+GEMINI_TRANSITION_MODEL=gemini-3.5-flash-lite
+GEMINI_IMAGE_MODEL=gemini-3-pro-image
+GEMINI_REVIEW_MODEL=gemini-3.8-flash
+# Vertex AI (Veo only)
+VERTEX_PROJECT_ID=
 VERTEX_LOCATION=us-central1
-VERTEX_VEO_MODEL=veo-3.1-generate-preview
+VERTEX_VEO_MODEL=veo-3.1-generate-001
 
 # MiniMax (optional text / image / video provider)
 MINIMAX_API_KEY=
@@ -86,7 +97,7 @@ chmod +x start_servers.sh
 ./start_servers.sh
 ```
 On macOS you can also double-click **`start_macos.command`** (run `chmod +x` once). The script will:
-1. Check Node.js 18+ / npm (and warn when ffmpeg is missing)
+1. Check Node.js 22+ / npm (and warn when ffmpeg is missing)
 2. Install backend + frontend dependencies automatically on the first run
 3. Start the backend API on port **3005** and the frontend on port **5180**
 4. Wait until both ports answer before printing the URL; logs go to `backend.log` / `frontend.log`

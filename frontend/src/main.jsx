@@ -7,10 +7,14 @@ import './App.css';
 import App from './App.jsx';
 
 const theme = createTheme({
-  fontFamily: 'Space Grotesk, system-ui, sans-serif',
-  headings: { fontFamily: 'Playfair Display, serif' },
-  primaryColor: 'cyan',
-  defaultRadius: 'lg',
+  fontFamily: 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
+  headings: { fontFamily: 'inherit' },
+  primaryColor: 'blue',
+  defaultRadius: 'md',
+  components: {
+    Button: { defaultProps: { variant: 'filled' } },
+    Modal: { defaultProps: { closeButtonProps: { 'aria-label': '关闭' }, radius: 'lg' } },
+  },
 });
 
 ReactDOM.createRoot(document.getElementById('root')).render(

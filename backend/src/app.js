@@ -1,8 +1,7 @@
 const express = require('express');
 console.log("Starting app.js...");
 const dotenv = require('dotenv');
-const path = require('path');
-dotenv.config();
+if (require.main === module) dotenv.config();
 
 const cors = require('cors');
 
@@ -24,9 +23,18 @@ const storyboardLogRoutes = require('../src/routes/storyboardLogRoutes');
 const app = express();
 const port = process.env.PORT || 3005;
 
-app.use(cors()); // Enable CORS for all routes
+// Block cross-site browser requests before they can submit model work on the local server.
+app.use((req, res, next) => {
+  const origin = req.get('Origin');
+  if (!origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin) ||
+      origin === process.env.FRONTEND_ORIGIN || origin === process.env.PUBLIC_API_ORIGIN) return next();
+  return res.status(403).json({ error: '请配置 FRONTEND_ORIGIN' });
+});
+app.use(cors({ origin: true }));
 app.use(express.json({ limit: '20mb' })); // For parsing application/json (allow bigger payload for base64 images)
-app.use('/videos', express.static(path.join(__dirname, '../data/videos')));
+const { assetDir, videoDir } = require('./services/assets');
+app.use('/assets', express.static(assetDir, { immutable: true, maxAge: '1y' }));
+app.use('/videos', express.static(videoDir));
 
 // Use storyboard routes
 app.use('/api/storyboard', storyboardRoutes);
@@ -38,6 +46,7 @@ app.get('/', (req, res) => {
   res.send('StoryGenApp Backend is running!');
 });
 
-app.listen(port, () => {
+module.exports = app;
+if (require.main === module) app.listen(port, process.env.HOST || '127.0.0.1', () => {
   console.log(`StoryGenApp Backend listening at http://localhost:${port}`);
 });

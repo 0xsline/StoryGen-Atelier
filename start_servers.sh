@@ -32,10 +32,10 @@ fail() {
 
 # ── 1. prerequisites ────────────────────────────────────────────────────
 command -v node >/dev/null 2>&1 \
-  || fail "未找到 Node.js，请先安装 Node.js 18+ / Node.js 18+ is required: https://nodejs.org"
+  || fail "未找到 Node.js，请先安装 Node.js 22+ / Node.js 22+ is required: https://nodejs.org"
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-[ "$NODE_MAJOR" -ge 18 ] \
-  || fail "Node.js 版本过低（当前 $(node -v)，需要 18+）/ Node.js 18+ required."
+[ "$NODE_MAJOR" -ge 22 ] \
+  || fail "Node.js 版本过低（当前 $(node -v)，需要 22+）/ Node.js 22+ required."
 command -v npm >/dev/null 2>&1 \
   || fail "未找到 npm（通常随 Node.js 一起安装）/ npm not found on PATH."
 command -v ffmpeg >/dev/null 2>&1 \
@@ -43,7 +43,9 @@ command -v ffmpeg >/dev/null 2>&1 \
 
 install_deps() {
   local dir="$1" label="$2" log="$ROOT/install-$1.log"
-  [ -d "$dir/node_modules" ] && return 0
+  if [ -d "$dir/node_modules" ] && [ ! "$dir/package-lock.json" -nt "$dir/node_modules/.package-lock.json" ]; then
+    return 0
+  fi
   echo "📦 首次运行，安装 $label 依赖（需要几分钟）… / installing $label dependencies…"
   ( cd "$dir" && npm install --no-audit --no-fund ) >"$log" 2>&1 \
     || fail "$label 依赖安装失败 / $label dependency install failed — 详见 $log" \

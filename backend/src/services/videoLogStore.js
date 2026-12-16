@@ -1,13 +1,7 @@
 const path = require('path');
 const Database = require('better-sqlite3');
-const fs = require('fs');
-
-const dataDir = path.join(__dirname, '../../data');
+const { dataDir } = require('./assets');
 const dbPath = path.join(dataDir, 'gallery.db');
-
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
 
 const db = new Database(dbPath);
 
@@ -79,7 +73,7 @@ exports.createLog = (storyboard) => {
     id,
     createdAt,
     status: 'started',
-    storyboard: JSON.stringify(storyboard),
+    storyboard: JSON.stringify(sanitizeStoryboard(storyboard)),
   });
   return id;
 };

@@ -1,74 +1,20 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { generateStoryboardApi, generateVideoApi, listGalleryApi, saveGalleryApi, deleteGalleryApi, regenerateShotImageApi } from './api';
+import React, { useEffect, useState } from 'react';
+import { generateStoryboardApi, generateVideoApi, listGalleryApi, saveGalleryApi, deleteGalleryApi,
+  regenerateShotImageApi, loadConfig, previewApi } from './api';
+import { ShotEditor, ClipReview, MixPanel, ready } from './Studio';
+import { exportProject, importProject } from './project';
+import { voiceTimeline } from './VoiceDesk';
 import VideoLogs from './VideoLogs';
-import {
-  Container,
-  Title,
-  Text,
-  Textarea,
-  Button,
-  Group,
-  Stack,
-  SimpleGrid,
-  Card,
-  Image,
-  Badge,
-  NumberInput,
-  Slider,
-  Alert,
-  Skeleton,
-  Modal,
-  ScrollArea,
-  Select,
-  TextInput,
-  ActionIcon,
-} from '@mantine/core';
-import './App.css';
+import { Alert, Button, Group, Modal, Stack, TextInput, Textarea } from '@mantine/core';
+import { Icon, Tool, imageName } from './Controls';
+import Start, { exampleBoard } from './Start';
+import Workspace from './Workspace';
+import Player from './Player';
 
-function App() {
-  const [sentence, setSentence] = useState('');
-  const [shotCount, setShotCount] = useState(6);
-  const [styleOption, setStyleOption] = useState('cyberpunk');
-  const [customStyle, setCustomStyle] = useState('');
-  const [storyboard, setStoryboard] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [videoLoading, setVideoLoading] = useState(false);
-  const [videos, setVideos] = useState([]);
-  const [fullscreenVideo, setFullscreenVideo] = useState(null);
-  const [currentStoryId, setCurrentStoryId] = useState(null);
-  const [previewImage, setPreviewImage] = useState(null);
-  const [error, setError] = useState(null);
-  const [savedStories, setSavedStories] = useState([]);
-  const [viewStory, setViewStory] = useState(null);
-  const [galleryLoading, setGalleryLoading] = useState(false);
-  const [showLogs, setShowLogs] = useState(false);
-  const [regeneratingIndex, setRegeneratingIndex] = useState(null);
-
-  const resetHome = () => {
-    setSentence('');
-    setShotCount(6);
-    setStyleOption('cyberpunk');
-    setCustomStyle('');
-    setStoryboard(null);
-    setVideos([]);
-    setFullscreenVideo(null);
-    setError(null);
-    setViewStory(null);
-    setCurrentStoryId(null);
-    setPreviewImage(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleDownloadImage = (imageUrl, filename) => {
-    const link = document.createElement('a');
-    link.href = imageUrl;
-    link.download = filename || 'shot.png';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const stylePresets = [
+const initialDraft = {
+  mode: 'manual', source: '', count: 6, sampleCount: 4, sampleDuration: '6', target: '', style: 'filmic', custom: '', refs: [], planOnly: true, sample: 'lighthouse',
+};
+const stylePresets = [
     { value: 'cyberpunk', label: '赛博朋克/霓虹', text: 'Cinematic neon-noir, teal-magenta palette, volumetric rain and fog, soft bloom, anamorphic lens, shallow depth of field, film grain' },
     { value: 'filmic', label: '电影写实', text: 'Filmic realism, natural lighting, soft bokeh, 35mm lens, muted colors, subtle grain' },
     { value: 'watercolor', label: '水彩画', text: 'Watercolor illustration, soft edges, pastel palette, paper texture, gentle gradients' },
@@ -87,507 +33,419 @@ function App() {
     { value: 'custom', label: '自定义', text: '' },
   ];
 
-  const resolveStyleText = () => {
-    if (styleOption === 'custom') return customStyle;
-    const found = stylePresets.find((s) => s.value === styleOption);
-    return found?.text || '';
+
+function App() {
+  const [draft, setDraft] = useState(initialDraft);
+  const [title, setTitle] = useState('');
+  const [style, setStyle] = useState('');
+  const [settings, setSettings] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const [removing, setRemoving] = useState(null);
+  const [startAt, setStartAt] = useState(0);
+  const [focusVoice, setFocusVoice] = useState(false);
+  const [previewBoard, setPreviewBoard] = useState(null);
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const [connect, setConnect] = useState(0);
+  const [configFailed, setConfigFailed] = useState(false);
+  const [galleryFailed, setGalleryFailed] = useState(false);
+  const [storyboard, setStoryboard] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [videos, setVideos] = useState([]);
+  const [fullscreenVideo, setFullscreenVideo] = useState(null);
+  const [currentStoryId, setCurrentStoryId] = useState(null);
+  const [previewImage, setPreviewImage] = useState(null);
+  const [error, setError] = useState(null);
+  const [savedStories, setSavedStories] = useState([]);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
+  const [config, setConfig] = useState(null);
+  const [references, setReferences] = useState([]);
+  const [clips, setClips] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [reviewIndex, setReviewIndex] = useState(null);
+  const [renderIndex, setRenderIndex] = useState(null);
+  const [planError, setPlanError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [processing, setProcessing] = useState(null);
+  const timeline = storyboard ? voiceTimeline(storyboard, clips) : [];
+  const voice = storyboard?.[0]?.dub?.key === JSON.stringify(timeline) ? storyboard[0].dub : undefined;
+  const matchesVideo = clips.length > 0 && videos.some(v => v.url === fullscreenVideo &&
+    JSON.stringify(v.clipKeys) === JSON.stringify(clips.map(c => c.key)));
+  const busy = loading || videoLoading || saving;
+  const single = config?.imageProvider === 'minimax' && !/^MiniMax-H3-Image/i.test(config.image);
+  const complete = storyboard?.every(ready);
+  const library = React.useMemo(() => {
+    const assets = new Map();
+    for (const shot of [...(storyboard || []), ...savedStories.flatMap(s => s.storyboard)]) {
+      for (const ref of shot.references || []) if (ref.assetId) assets.set(ref.assetId, ref);
+      if (shot.assetId && !assets.has(shot.assetId)) {
+        const { assetId, imageUrl, description } = shot;
+        assets.set(assetId, { assetId, imageUrl, name: description || '已存分镜' });
+      }
+    }
+    return [...assets.values()];
+  }, [storyboard, savedStories]);
+  const installBoard = board => {
+    setStoryboard(board);
+    setClips([]);
+    setPlanError('');
   };
+  useEffect(() => {
+    let active = true;
+    setGalleryLoading(true);
+    setError(null);
+    loadConfig().then(data => {
+      if (!active) return;
+      setConfig(data);
+      setConfigFailed(false);
+      setDraft(prev => {
+        if (data.demo && prev.mode === 'ai') return { ...prev, mode: 'manual' };
+        if (connect > 0 && (prev.source.trim() || prev.mode === 'sample')) return prev;
+        return { ...prev, mode: data.demo ? 'manual' : 'ai' };
+      });
+    }).catch(() => { if (active) setConfigFailed(true); });
+    listGalleryApi().then(stories => {
+      if (!active) return;
+      setGalleryFailed(false);
+      setSavedStories(stories);
+    }).catch(() => { if (active) setGalleryFailed(true); })
+      .finally(() => { if (active) setGalleryLoading(false); });
+    return () => { active = false; };
+  }, [connect]);
 
   useEffect(() => {
-    const fetchGallery = async () => {
-      setGalleryLoading(true);
-      try {
-        const stories = await listGalleryApi();
-        setSavedStories(stories);
-      } catch (err) {
-        console.error('Load gallery failed', err);
-      } finally {
-        setGalleryLoading(false);
-      }
-    };
-    fetchGallery();
-  }, []);
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 3200);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setStoryboard(null);
+  useEffect(() => {
+    if (!dirty && !busy && (storyboard || !draft.source.trim())) return;
+    const protect = e => { e.preventDefault(); e.returnValue = true; };
+    window.addEventListener('beforeunload', protect);
+    return () => window.removeEventListener('beforeunload', protect);
+  }, [dirty, busy, storyboard, draft.source]);
+
+  const editingBoard = Boolean(storyboard);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (editingBoard) document.getElementById('project-title')?.focus({ preventScroll: true });
+  }, [editingBoard]);
+
+  useEffect(() => {
+    if (!complete) return;
+    let active = true;
+    const refresh = () => previewApi(storyboard)
+      .then(items => { if (active) { setClips(items); setPlanError(''); } })
+      .catch(err => { if (active) setPlanError(err.message); });
+    refresh();
+    const timer = videoLoading && setInterval(refresh, 2500);
+    return () => { active = false; clearInterval(timer); };
+  }, [storyboard, videoLoading, complete]);
+
+  const returnTarget = React.useRef(null);
+  useEffect(() => {
+    if (editing !== null || busy || !returnTarget.current) return;
+    const frame = requestAnimationFrame(() => {
+      returnTarget.current?.focus({ preventScroll: true });
+      returnTarget.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editing, busy]);
+
+  const resetHome = () => {
+    setDraft(prev => prev.mode === 'sample' ? { ...prev, mode: config?.demo ? 'manual' : 'ai' } : prev);
+    setLeaving(false);
+    setDirty(false);
+    setReferences([]);
+    setTitle('');
+    installBoard(null);
     setVideos([]);
+    setError(null);
+    setNotice('');
     setCurrentStoryId(null);
-
-    try {
-      const styleText = resolveStyleText();
-      const generatedStoryboard = await generateStoryboardApi(sentence, shotCount, styleText);
-      setStoryboard(generatedStoryboard);
-    } catch (err) {
-      setError(err.message);
-      console.error('Error in App.jsx:', err);
-    } finally {
-      setLoading(false);
-    }
   };
 
-  const handleGenerateVideo = async () => {
-    if (!storyboard) return;
+  const home = () => {
+    if (busy) return;
+    if (dirty) setLeaving(true);
+    else resetHome();
+  };
 
-    setVideoLoading(true);
+  const open = (project, initial = 0) => {
+    setStartAt(initial);
+    const book = project.storyboard.map((shot, index) => ({
+      ...shot, mode: shot.mode || (index < project.storyboard.length - 1 ? 'flow' : 'cut'),
+      duration: [4, 6, 8].includes(Number(shot.duration)) ? Number(shot.duration) : 6,
+    }));
+    setNotice('');
+    setTitle(project.title);
+    setStyle(project.style || '');
+    setCurrentStoryId(project.id || null);
+    setDirty(!project.id);
+    setVideos(project.videos || []);
+    setReferences(book.flatMap(shot => shot.references || []));
+    setError(null);
+    installBoard(book);
+  };
+
+  const handleSubmit = async count => {
+    if (busy || !config) return;
+    setLoading(true);
     setError(null);
     try {
-      const url = await generateVideoApi(storyboard);
-      const newVideo = { url, createdAt: new Date().toISOString() };
-      const updatedVideos = [...videos, newVideo];
-      setVideos(updatedVideos);
+      const script = draft.source.trim();
+      const visualStyle = draft.style === 'custom' ? draft.custom : stylePresets.find(p => p.value === draft.style)?.text;
+      const board = await generateStoryboardApi(script, count, visualStyle, draft.refs, draft.planOnly || !config.imageAvailable,
+        draft.target ? Number(draft.target) : undefined, draft.mode === 'manual');
+      const name = script.split(/[|｜\n]/)[0].trim().replace(/[。！.]$/, '').slice(0, 40);
+      open({ title: name || '未命名项目', style: visualStyle, storyboard: board });
+      setReferences(draft.refs);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  };
 
-      if (currentStoryId) {
-        const existingStory = savedStories.find((s) => s.id === currentStoryId);
-        if (existingStory) {
-          const updatedStory = {
-            ...existingStory,
-            storyboard,
-            videos: updatedVideos,
-          };
-          saveGalleryApi(updatedStory)
-            .then((saved) => {
-              setSavedStories((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
-            })
-            .catch((err) => console.error('Auto-save video failed:', err));
-        }
-      } else {
-        const newStory = {
-          title: sentence,
-          createdAt: new Date().toISOString(),
-          shotCount: storyboard.length,
-          storyboard,
-          style: resolveStyleText(),
-          videos: updatedVideos,
-        };
-        saveGalleryApi(newStory)
-          .then((saved) => {
-            setSavedStories((prev) => [...prev, saved]);
-            setCurrentStoryId(saved.id);
-          })
-          .catch((err) => console.error('Auto-save story with video failed:', err));
+  const startSample = async (sample, initial = 0) => {
+    if (busy) return;
+    setLoading(true);
+    try { open(await exampleBoard(sample), initial); }
+    catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  };
+
+  const persist = async (board = storyboard, nextVideos = videos, id = currentStoryId) => {
+    const saved = await saveGalleryApi({
+      id: id || undefined, title,
+      createdAt: savedStories.find(s => s.id === id)?.createdAt || new Date().toISOString(),
+      shotCount: board.length, storyboard: board, style, videos: nextVideos,
+    });
+    setSavedStories(prev => [saved, ...prev.filter(s => s.id !== saved.id)]);
+    setCurrentStoryId(saved.id);
+    setDirty(false);
+    return saved.id;
+  };
+
+  const handleSaveStory = async (leave = false) => {
+    if (!storyboard || busy) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await persist();
+      if (leave) resetHome();
+      else setNotice('项目已保存');
+    }
+    catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  };
+
+  const handleGenerateVideo = async index => {
+    if (!complete || !clips.length || busy) return;
+    setVideoLoading(true);
+    setRenderIndex(index);
+    setError(null);
+    try {
+      const id = await persist();
+      const result = await generateVideoApi(storyboard, index, clips.map(c => c.key));
+      setClips(result.clips);
+      if (result.videoUrl && !videos.some(v => v.url === result.videoUrl)) {
+        const updated = [...videos, { url: result.videoUrl, clipKeys: result.clips.map(c => c.key), poster: storyboard[0].imageUrl, createdAt: new Date().toISOString() }];
+        setDirty(true);
+        setVideos(updated);
+        await persist(storyboard, updated, id);
       }
+      setFullscreenVideo(result.videoUrl || result.clips[index].videoPath);
     } catch (err) {
       setError(err.message);
     } finally {
       setVideoLoading(false);
+      setRenderIndex(null);
     }
   };
 
-  const isPlaceholderImage = (url) => {
-    if (!url) return true;
-    return url.includes('placehold.co');
-  };
-
-  const handleRegenerateShotImage = async (index) => {
-    if (!storyboard || index < 0 || index >= storyboard.length) return;
-
-    setRegeneratingIndex(index);
+  const saveChanges = async updated => {
+    setDirty(true);
+    installBoard(updated);
+    setEditing(null);
     setError(null);
+    if (currentStoryId) {
+      setSaving(true);
+      try { await persist(updated); }
+      catch (err) { setError(err.message); }
+      finally { setSaving(false); }
+    }
+  };
 
+  const updateShot = (index, shot) => saveChanges(storyboard.map((prev, i) => i === index ? shot : prev));
+
+  const redraw = (shot, index = editing) => regenerateShotImageApi({
+    shot, style, heroSubject: storyboard[0]?.heroSubject || '',
+    previousStyleHint: storyboard[index - 1]?.mode === 'flow' ? storyboard[index - 1].prompt : '',
+  });
+
+  const fillMissing = async () => {
+    if (busy) return;
+    setSaving(true);
+    setError(null);
+    const board = storyboard.slice();
+    const useFirst = config?.imageProvider !== 'comfyui' && !references.length;
     try {
-      const shot = storyboard[index];
-      const styleText = resolveStyleText();
-      
-      let referenceImageBase64 = null;
-      if (index > 0 && storyboard[0]?.imageUrl?.startsWith('data:')) {
-        referenceImageBase64 = storyboard[0].imageUrl.split(',')[1];
+      for (const [i, shot] of board.entries()) {
+        if (shot.locked || ready(shot)) continue;
+        setProcessing(i);
+        const refs = useFirst && shot.autoReference && !shot.references?.length && i && board[0].assetId
+          ? [{ kind: 'character', name: '首镜人物', assetId: board[0].assetId, imageUrl: board[0].imageUrl }]
+          : shot.references;
+        const frame = { ...shot, references: refs };
+        try {
+          const asset = await redraw(frame, i);
+          board[i] = { ...frame, ...asset, status: 'ready', error: null, demo: false };
+        } catch (e) {
+          board[i] = { ...frame, status: 'failed', error: e.message };
+        }
+        setDirty(true);
+        installBoard(board.slice());
       }
-      
-      const heroSubject = storyboard[0]?.heroSubject || '';
-      const previousStyleHint = index > 0 ? storyboard[index - 1]?.prompt || '' : '';
-
-      const newImageUrl = await regenerateShotImageApi(
-        shot,
-        styleText,
-        referenceImageBase64,
-        heroSubject,
-        previousStyleHint
-      );
-
-      const updatedStoryboard = [...storyboard];
-      updatedStoryboard[index] = { ...updatedStoryboard[index], imageUrl: newImageUrl };
-      setStoryboard(updatedStoryboard);
-
-      const existingStory = savedStories.find((s) => s.title === sentence);
-      if (existingStory) {
-        const updatedStory = {
-          ...existingStory,
-          storyboard: updatedStoryboard,
-        };
-        saveGalleryApi(updatedStory)
-          .then((saved) => {
-            setSavedStories((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
-          })
-          .catch((err) => console.error('Auto-save failed:', err));
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setRegeneratingIndex(null);
-    }
+      if (currentStoryId) await persist(board);
+    } catch (e) { setError(e.message); }
+    finally { setSaving(false); setProcessing(null); }
   };
 
-  const handleSaveStory = () => {
-    if (!storyboard || !sentence) return;
-    const story = {
-      id: currentStoryId || undefined,
-      title: sentence,
-      createdAt: new Date().toISOString(),
-      shotCount: storyboard.length,
-      storyboard,
-      style: resolveStyleText(),
-      videos,
+  const openProject = async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file || busy) return;
+    setSaving(true);
+    try { open(await importProject(file)); }
+    catch (err) { setError(err instanceof SyntaxError ? '无法解析工程，请选择有效的 StoryGen JSON 文件。' : err.message); }
+    finally { setSaving(false); }
+  };
+
+  const downloadProject = async () => {
+    setSaving(true);
+    setError(null);
+    try { await exportProject(title, style, storyboard); setNotice('已导出分镜、素材和台词，成片请单独下载'); }
+    catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  };
+
+  const deleteStory = async () => {
+    setSaving(true);
+    try {
+      setSavedStories(await deleteGalleryApi(removing.id));
+      setNotice('已删除项目');
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); setRemoving(null); }
+  };
+
+  const actions = {
+    edit: (i, voice = false) => {
+      returnTarget.current = document.activeElement;
+      setFocusVoice(voice);
+      setEditing(i);
+    },
+    play: setFullscreenVideo, update: updateShot, render: handleGenerateVideo,
+    review: setReviewIndex, saving: setSaving, fill: fillMissing,
+    zoom: (shot, index) => setPreviewImage({ url: shot.imageUrl, name: imageName(shot, index), alt: shot.description }),
+    hold: () => saveChanges(storyboard.map(s => s.locked ? s : { ...s, mode: 'hold', cutReason: undefined })),
+    dub: dub => updateShot(0, { ...storyboard[0], dub }),
+  };
+
+  const saveRef = React.useRef();
+  saveRef.current = handleSaveStory;
+  useEffect(() => {
+    if (!editingBoard) return;
+    const key = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!document.querySelector('[role=dialog]')) saveRef.current();
+      }
     };
-    saveGalleryApi(story)
-      .then((saved) => {
-        setSavedStories((prev) => [...prev.filter((s) => s.id !== saved.id), saved]);
-        setCurrentStoryId(saved.id);
-      })
-      .catch((err) => setError(err.message));
-  };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [editingBoard]);
 
-  const handleLoadStory = (id) => {
-    const story = savedStories.find((s) => s.id === id);
-    if (!story) return;
-    setSentence(story.title);
-    setStoryboard(story.storyboard);
-    setShotCount(story.shotCount || story.storyboard.length || 6);
-    if (story.style) {
-      setStyleOption('custom');
-      setCustomStyle(story.style);
-    }
-    setVideos(story.videos || []);
-    setCurrentStoryId(story.id);
-    setViewStory(null);
-  };
-
-  const handleDeleteStory = (id) => {
-    deleteGalleryApi(id)
-      .then((stories) => setSavedStories(stories))
-      .catch((err) => setError(err.message));
-  };
-
-  const handleViewStory = (story) => {
-    setViewStory(story);
-  };
-
-  const renderShots = () => {
-    if (loading) {
-      return (
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg">
-          {Array.from({ length: shotCount || 6 }).map((_, idx) => (
-            <Card key={idx} className="shot-card" padding="lg" radius="lg" shadow="lg" withBorder>
-              <Skeleton height={18} width="60%" radius="sm" mb="sm" />
-              <Skeleton height={16} width="30%" radius="sm" mb="md" />
-              <Skeleton height={220} radius="md" mb="md" />
-              <Skeleton height={14} radius="sm" mb={8} />
-              <Skeleton height={14} radius="sm" width="80%" />
-            </Card>
-          ))}
-        </SimpleGrid>
-      );
-    }
-
-    if (!storyboard) return null;
-
-    return (
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg">
-        {storyboard.map((shot, index) => {
-          const isFailed = isPlaceholderImage(shot.imageUrl);
-          const isRegenerating = regeneratingIndex === index;
-          return (
-            <Card key={`shot-${index}`} className="shot-card" padding="lg" radius="lg" shadow="xl" withBorder>
-              <div
-                className={`shot-image-wrapper ${isFailed ? 'shot-image-failed' : ''}`}
-                onClick={isFailed && !isRegenerating ? () => handleRegenerateShotImage(index) : (!isFailed && !isRegenerating ? () => setPreviewImage({ url: shot.imageUrl, name: `shot_${index + 1}.png` }) : undefined)}
-                style={{ cursor: isFailed || !isRegenerating ? 'pointer' : undefined }}
-                title={isFailed ? '点击重新生成' : '点击放大'}
-              >
-                {isRegenerating ? (
-                  <Skeleton height={220} radius="md" />
-                ) : (
-                  <Image
-                    src={shot.imageUrl}
-                    alt={`Shot ${shot.shot}`}
-                    height={220}
-                    radius="md"
-                    withPlaceholder
-                    className="shot-image"
-                  />
-                )}
-                {isFailed && !isRegenerating && (
-                  <div className="shot-retry-overlay">
-                    <Text size="sm" c="white">点击重新生成</Text>
-                  </div>
-                )}
-              </div>
-              <Title order={4} className="shot-title" mb="sm">
-                {shot.description}
-              </Title>
-              <Text size="md" className="shot-prompt">
-                {shot.shotStory || shot.prompt}
-              </Text>
-            </Card>
-          );
-        })}
-        {videos.map((video, idx) => (
-          <Card key={`video-${idx}`} className="shot-card video-shot-card" padding="lg" radius="lg" shadow="xl" withBorder>
-            <div className="shot-image-wrapper video-wrapper">
-              <video
-                src={video.url}
-                className="video-thumbnail"
-                muted
-                loop
-                playsInline
-                onMouseEnter={(e) => e.target.play()}
-                onMouseLeave={(e) => { e.target.pause(); e.target.currentTime = 0; }}
-              />
-              <div className="video-overlay">
-                <ActionIcon
-                  variant="filled"
-                  color="cyan"
-                  size="xl"
-                  radius="xl"
-                  onClick={() => setFullscreenVideo(video.url)}
-                >
-                  <span style={{ fontSize: 20 }}>▶</span>
-                </ActionIcon>
-              </div>
-            </div>
-            <Title order={4} className="shot-title" mb="sm">
-              生成视频 #{idx + 1}
-            </Title>
-          </Card>
-        ))}
-        {videoLoading && (
-          <Card className="shot-card" padding="lg" radius="lg" shadow="lg" withBorder>
-            <Skeleton height={220} radius="md" mb="md" />
-            <Skeleton height={18} width="60%" radius="sm" mb="sm" />
-            <Skeleton height={14} radius="sm" width="40%" />
-          </Card>
-        )}
-      </SimpleGrid>
-    );
-  };
-
-  return (
-    <div className="app-shell">
-      <Container size="xl" py="md">
-        <div className="hero">
-          <Group justify="space-between" align="center">
-            <Title order={1} className="hero-title" onClick={resetHome}>
-              StoryGen Atelier
-            </Title>
-            <Button
-              className="log-button"
-              size="md"
-              variant="gradient"
-              gradient={{ from: 'cyan', to: 'indigo' }}
-              onClick={() => setShowLogs(true)}
-            >
-              Log
-            </Button>
-          </Group>
+  return <div className="app-shell">
+    <header className="topbar">
+      <div className="top-inner row">
+        {storyboard ? <div className="title-group">
+          <Tool icon="back" label="返回项目首页" disabled={busy} onClick={home} />
+          <button type="button" id="project-title" disabled={busy} title="编辑项目名称与风格"
+            onClick={() => setSettings({ title, style })}><span>{title}</span><Icon name="edit" size={15} /></button>
+          <span className="save-state" role="status">{saving ? '处理中…' : dirty ? '未保存' : '已保存'}</span>
+        </div> : <div className="brand"><img src="/storygen.svg" alt="" />StoryGen <em>Atelier</em></div>}
+        <div className="header-actions">
+          {storyboard ? <>
+            <Tool icon="save" disabled={busy} label="保存项目" onClick={() => handleSaveStory()}>保存{dirty && <i className="dirty-dot" aria-hidden="true" />}</Tool>
+            <Tool icon="download" disabled={busy} label="导出项目" onClick={downloadProject}><span>导出项目</span></Tool>
+          </> : <label className="tool asset-upload"><Icon name="up" />导入分镜
+            <input type="file" accept=".json" aria-label="导入分镜" onChange={openProject} disabled={busy || !config} />
+          </label>}
+          <Tool icon="history" label="生成日志" onClick={() => setShowLogs(true)}><span>生成日志</span></Tool>
         </div>
-
-        <Card className="glass-panel" withBorder padding="lg" radius="xl" shadow="xl">
-          <form onSubmit={handleSubmit}>
-            <Stack gap={8}>
-              <Stack gap={4}>
-                <Text c="dimmed" className="form-label">
-                  故事描述
-                </Text>
-                <Textarea
-                  value={sentence}
-                  onChange={(e) => setSentence(e.target.value)}
-                  placeholder="输入一句话，例如：在雨中的霓虹都市里，一只猫寻找失落的记忆。"
-                  minRows={1}
-                  maxRows={4}
-                  required
-                  autosize
-                />
-              </Stack>
-
-              <Stack gap={4}>
-                <Text c="dimmed" className="form-label">
-                  风格
-                </Text>
-                <Group align="center" gap="md" wrap="wrap">
-                  <Select
-                    data={stylePresets.map((s) => ({ value: s.value, label: s.label }))}
-                    value={styleOption}
-                    onChange={(val) => setStyleOption(val || 'cyberpunk')}
-                    placeholder="选择风格"
-                    maw={240}
-                    className="style-select"
-                  />
-                  {styleOption === 'custom' ? (
-                    <TextInput
-                      placeholder="自定义风格描述（可中文）"
-                      value={customStyle}
-                      onChange={(e) => setCustomStyle(e.target.value)}
-                      maw={360}
-                    />
-                  ) : (
-                    <Text size="sm" c="dimmed" maw={360}>
-                      {stylePresets.find((s) => s.value === styleOption)?.text}
-                    </Text>
-                  )}
-                </Group>
-              </Stack>
-
-              <Group align="center" justify="space-between" wrap="wrap" gap="md">
-                <div className="slider-block">
-                  <Text size="sm" c="dimmed" mb={6} className="form-label">
-                    分镜数量：{shotCount} 张
-                  </Text>
-                  <Slider
-                    min={2}
-                    max={12}
-                    step={1}
-                    value={shotCount}
-                    onChange={setShotCount}
-                    marks={[
-                      { value: 3, label: '3' },
-                      { value: 6, label: '6' },
-                      { value: 9, label: '9' },
-                      { value: 12, label: '12' },
-                    ]}
-                  />
-                </div>
-                <NumberInput
-                  label="精确输入"
-                  min={2}
-                  max={12}
-                  value={shotCount}
-                  onChange={(val) => setShotCount(Number(val) || 6)}
-                  maw={140}
-                />
-                <Button type="submit" size="md" variant="gradient" gradient={{ from: 'cyan', to: 'indigo' }} loading={loading}>
-                  {loading ? '生成中...' : '生成分镜'}
-                </Button>
-              </Group>
-            </Stack>
-          </form>
-        </Card>
-
-        {error && (
-          <Alert color="red" variant="light" mt="md">
-            {error}
-          </Alert>
-        )}
-
-        {(storyboard || loading) && (
-          <div className="section">
-            <Group justify="space-between" align="center" mb="md">
-              <div>
-                <Title order={2} className="section-title">
-                  当前分镜
-                </Title>
-              </div>
-              <Group gap="sm">
-                <Button variant="subtle" color="gray" onClick={handleSaveStory} disabled={!storyboard}>
-                  保存到画廊
-                </Button>
-                <Button
-                  variant="outline"
-                  color="teal"
-                  onClick={handleGenerateVideo}
-                  loading={videoLoading}
-                  disabled={!storyboard}
-                >
-                  {videoLoading ? '生成视频中...' : '从分镜生成视频'}
-                </Button>
-              </Group>
-            </Group>
-
-            {renderShots()}
-          </div>
-        )}
-
-        {savedStories.length > 0 && (
-          <div className="section gallery">
-            <Group justify="space-between" align="center" mb="md">
-              <div>
-                <Title order={2} className="section-title">
-                  画廊
-                </Title>
-              </div>
-            </Group>
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg">
-              {savedStories.map((story) => (
-                <Card key={story.id} className="gallery-card" padding="lg" radius="lg" withBorder shadow="lg">
-                  <Image
-                    src={story.storyboard?.[0]?.imageUrl}
-                    alt={story.title}
-                    height={180}
-                    radius="md"
-                    withPlaceholder
-                    className="gallery-image"
-                  />
-                  <Title order={4} className="gallery-title">
-                    {story.title}
-                  </Title>
-                  <Text size="sm" c="dimmed">
-                    {new Date(story.createdAt).toLocaleString()} · {story.shotCount || story.storyboard.length} 张
-                  </Text>
-                  <div className="gallery-links">
-                    <button className="link-btn" onClick={() => handleViewStory(story)}>查看</button>
-                    <span className="link-sep">·</span>
-                    <button className="link-btn" onClick={() => handleLoadStory(story.id)}>载入</button>
-                    <span className="link-sep">·</span>
-                    <button className="link-btn" onClick={() => handleDeleteStory(story.id)}>删除</button>
-                  </div>
-                </Card>
-              ))}
-            </SimpleGrid>
-          </div>
-        )}
-
-        <Modal
-          opened={!!viewStory}
-          onClose={() => setViewStory(null)}
-          title={viewStory?.title}
-          size="xl"
-          radius="lg"
-          centered
-        >
-          {viewStory && (
-            <Stack gap="md">
-              <Text size="sm" c="dimmed">
-                {new Date(viewStory.createdAt).toLocaleString()} · {viewStory.shotCount || viewStory.storyboard.length} 张
-              </Text>
-              <ScrollArea h={520} type="always" scrollHideDelay={0}>
-                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                  {viewStory.storyboard.map((shot, idx) => (
-                    <Card key={idx} withBorder radius="md" padding="md" className="viewer-card">
-                      <Image
-                        src={shot.imageUrl}
-                        alt={`Shot ${shot.shot}`}
-                        height={180}
-                        radius="md"
-                        withPlaceholder
-                        mb="sm"
-                      />
-                      <Title order={5} className="shot-title">
-                        {shot.description}
-                      </Title>
-                      <Text size="sm" className="shot-prompt">
-                        {shot.shotStory || shot.prompt}
-                      </Text>
-                    </Card>
-                  ))}
-                </SimpleGrid>
-              </ScrollArea>
-            </Stack>
-          )}
-        </Modal>
-
-      </Container>
-
+      </div>
+    </header>
+    <div className="body-wrap">
+      {notice && <div role="status" className="notice"><Icon name="check" />{notice}</div>}
+      {!storyboard && (configFailed || galleryFailed) && <Alert color="red" role="alert" mb="md">
+        {configFailed ? '工作台连接失败，请检查后端服务。' : '项目库读取失败，请检查连接。'}
+        <Button variant="subtle" size="compact-sm" disabled={busy || galleryLoading} onClick={() => setConnect(n => n + 1)}>重新连接</Button>
+      </Alert>}
+      {error && <Alert color="red" role="alert" withCloseButton closeButtonLabel="关闭提示" onClose={() => setError(null)} mb="md">
+        {error === 'Failed to fetch' || error === 'Load failed' ? '连接中断，请检查后端服务后重试。' : error}
+      </Alert>}
+      {storyboard ? <Workspace board={storyboard} startAt={startAt}
+        paused={!!(settings || fullscreenVideo || showLogs || editing !== null || leaving || previewImage || reviewIndex !== null)} timeline={timeline} voice={voice} config={config} clips={clips}
+        videos={videos} processing={processing} busy={busy} actions={actions} planError={planError}
+        renderIndex={renderIndex} videoLoading={videoLoading} /> :
+        <main><Start config={config} configFailed={configFailed} stories={savedStories} galleryLoading={galleryLoading} busy={busy} loading={loading}
+          onCreate={handleSubmit} onOpen={open} onRemove={setRemoving} onSample={startSample}
+          onPreview={shots => { setPreviewIndex(0); setPreviewBoard(shots); }}
+          library={library} single={single} presets={stylePresets} draft={draft} setDraft={setDraft} /></main>}
+    </div>
+    {editing !== null && <ShotEditor focusVoice={focusVoice} shot={storyboard[editing]} index={editing} last={editing === storyboard.length - 1}
+      config={config} single={single} library={library} onSave={shot => updateShot(editing, shot)}
+      onClose={() => setEditing(null)} onRedraw={redraw} />}
+    {reviewIndex !== null && clips[reviewIndex] && <ClipReview storyboard={storyboard} index={reviewIndex}
+      clip={clips[reviewIndex]} model={config.review} onClose={() => setReviewIndex(null)} />}
+    <Modal opened={!!previewBoard} title="静帧预演" size="xl" centered onClose={() => setPreviewBoard(null)}>
+      {previewBoard && <Player board={previewBoard} select={setPreviewIndex} index={previewIndex} autoPlay preview />}
+    </Modal>
+    <Modal opened={!!settings} onClose={() => setSettings(null)} title="项目设置" centered>
+      {settings && <form onSubmit={e => {
+        e.preventDefault();
+        if (!settings.title.trim()) return;
+        if (title !== settings.title.trim() || style !== settings.style) setDirty(true);
+        setTitle(settings.title.trim());
+        setStyle(settings.style);
+        setSettings(null);
+      }}>
+        <Stack>
+          <TextInput label="项目名称" data-autofocus value={settings.title} required
+            onChange={e => setSettings({ ...settings, title: e.target.value })} />
+          <Textarea label="画面风格" description="下次生成或重绘图片时生效。" value={settings.style}
+            onChange={e => setSettings({ ...settings, style: e.target.value })} autosize minRows={2} maxRows={6} />
+          <Button type="submit" className="primary" disabled={!settings.title.trim()}>应用修改</Button>
+        </Stack>
+      </form>}
+    </Modal>
+    <Modal opened={leaving} centered onClose={() => setLeaving(false)} title="保存后再离开？">
+      <p>「{title}」还有未保存的改动。</p>
+      <Group mt="lg" justify="flex-end">
+        <Button variant="subtle" data-intent="danger" onClick={resetHome}>放弃改动</Button>
+        <Button variant="default" data-autofocus onClick={() => setLeaving(false)}>取消</Button>
+        <Button className="primary" onClick={() => { setLeaving(false); handleSaveStory(true); }}>保存并返回</Button>
+      </Group>
+    </Modal>
+    <Modal opened={!!removing} centered onClose={() => setRemoving(null)} title="删除项目？">
+      <p>将从项目库删除「{removing?.title}」。此操作无法撤销，已导出的文件不受影响。</p>
+      <Group mt="lg" justify="flex-end">
+        <Button data-autofocus variant="default" disabled={busy} onClick={() => setRemoving(null)}>取消</Button>
+        <Button data-intent="danger" loading={saving} onClick={deleteStory}>确认删除</Button>
+      </Group>
+    </Modal>
       <Modal
         opened={showLogs}
         onClose={() => setShowLogs(false)}
@@ -599,60 +457,39 @@ function App() {
       </Modal>
 
       <Modal
-        opened={!!fullscreenVideo}
+        opened={!!fullscreenVideo} title="视频预览"
         onClose={() => setFullscreenVideo(null)}
-        size="xl"
-        radius="lg"
-        centered
-        padding={0}
-        withCloseButton
-        classNames={{ body: 'video-modal-body' }}
-      >
-        {fullscreenVideo && (
-          <video
-            src={fullscreenVideo}
-            controls
-            autoPlay
-            style={{ width: '100%', borderRadius: 8 }}
-          />
-        )}
-      </Modal>
-
-      <Modal
-        opened={!!previewImage}
-        onClose={() => setPreviewImage(null)}
         size="xl"
         radius="lg"
         centered
         padding="md"
         withCloseButton
-        classNames={{ body: 'preview-image-modal' }}
+        classNames={{ body: 'video-modal-body' }}
       >
-        {previewImage && (
-          <div style={{ position: 'relative' }}>
-            <ActionIcon
-              variant="transparent"
-              color="gray"
-              size="lg"
-              radius="md"
-              style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}
-              onClick={() => handleDownloadImage(previewImage.url, previewImage.name)}
-              title="下载图片"
-            >
-              <span style={{ fontSize: 16 }}>⬇</span>
-            </ActionIcon>
-            <Image
-              src={previewImage.url}
-              alt="Preview"
-              radius="md"
-              fit="cover"
-              style={{ maxHeight: '80vh', width: '100%' }}
-            />
-          </div>
-        )}
+        {fullscreenVideo && <Stack gap="sm">
+          <video src={fullscreenVideo} controls autoPlay style={{ width: '100%', maxHeight: '60vh' }} />
+          <Group justify="space-between" px="md" pb="md">
+            <a href={fullscreenVideo} target="_blank" rel="noreferrer" download>打开 / 下载 MP4</a>
+          </Group>
+          {fullscreenVideo.includes('/full_story_') && <MixPanel key={fullscreenVideo} voice={matchesVideo ? voice : undefined} url={fullscreenVideo} onSave={async mix => {
+            const updated = [...videos, { url: mix.url, poster: videos.find(v => v.url === fullscreenVideo)?.poster, createdAt: new Date().toISOString() }];
+            await persist(storyboard, updated);
+            setVideos(updated);
+            setFullscreenVideo(mix.url);
+          }} />}
+        </Stack>}
       </Modal>
-    </div>
-  );
+
+    <Modal opened={!!previewImage} onClose={() => setPreviewImage(null)} size="85vw"
+      title="查看画面" centered>
+      {previewImage && <>
+        <img className="large-image" src={previewImage.url} alt={previewImage.alt} />
+        <a className="tool" href={previewImage.url} target="_blank" rel="noreferrer" download={previewImage.name}>
+          <Icon name="download" /> 打开 / 下载图片
+        </a>
+      </>}
+    </Modal>
+  </div>;
 }
 
 export default App;

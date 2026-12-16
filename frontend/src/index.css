@@ -1,16 +1,50 @@
+* { box-sizing: border-box; }
 :root {
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-size: 16px;
-  font-family: 'Playfair Display', serif;
+  --ink: #f3f4f6;
+  --text: #d8dbe1;
+  --muted: #aaafb9;
+  --canvas: #16171a;
+  --panel: #202226;
+  --input: #181a1e;
+  --rule: #36393f;
+  --soft: #2c2e33;
+  --control-edge: #494c54;
+  --control-hover: #373a40;
+  --action: #365fb5;
+  --action-hover: #406ac3;
+  --accent: #a9c6ff;
+  --focus: #91baff;
+  --warning: #f5c987;
+  --danger: #ffaaa7;
+  --radius: 14px;
 }
-
-* {
-  box-sizing: border-box;
-}
-
-#root {
-  width: 100%;
+body { margin: 0; background: var(--canvas); color: var(--ink); font-size: 15px; line-height: 1.55; }
+body, input, textarea, button, select { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+button, input, textarea, select { color: inherit; font-size: inherit; }
+button, select, summary, input[type=checkbox], input[type=range] { cursor: pointer; }
+button { background: none; padding: 0; border: none; }
+button, select, summary, .asset-upload, .tool { transition: color 140ms, background-color 140ms, border-color 140ms; }
+button:disabled, select:disabled, fieldset:disabled button, .asset-upload:has(:disabled) { cursor: not-allowed; opacity: .48; }
+button:enabled:active { filter: brightness(.9); }
+button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+.asset-upload:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
+fieldset { padding: 0; margin: 0; border: 0; min-inline-size: 0; }
+input, textarea { accent-color: var(--action); caret-color: var(--ink); }
+a { color: var(--accent); text-underline-offset: 4px; }
+svg { flex-shrink: 0; vertical-align: middle; }
+img { display: block; max-width: 100%; }
+:where(h1, h2, h3, h4, p) { margin: 0; overflow-wrap: anywhere; }
+:where(h1, h2, h3) { line-height: 1.4; font-weight: 600; text-wrap: balance; }
+h1 { font-size: 1.55rem; }
+h2 { font-size: 1.18rem; }
+h3 { font-size: 1.05rem; }
+h4 { font-size: .875rem; font-weight: 550; }
+::selection { background: var(--action); color: white; }
+* { scrollbar-width: thin; scrollbar-color: #53565e transparent; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

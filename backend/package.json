@@ -6,20 +6,20 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test": "node --test"
+    "test": "node --test",
+    "eval:director": "node scripts/evalDirector.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
-    "google-auth-library": "^9.14.1",
+    "@google/genai": "^3.10.0",
     "better-sqlite3": "^12.5.0",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "ffmpeg-static": "^5.3.0",
-    "fluent-ffmpeg": "^2.1.3",
+    "google-auth-library": "^9.14.1",
     "undici": "^7.16.0"
   },
   "devDependencies": {
