@@ -82,6 +82,21 @@ test('uploads a local frame without sending the API key to the signed URL', asyn
   assert.equal(calls.length, 3);
 });
 
+test('polling waits through rate limits instead of abandoning a billed generation', async () => {
+  let polls = 0;
+  const generation = await imagineArt.pollGeneration('gen-429', {
+    env: { IMAGINE_API_KEY: 'imagine-test' }, pollDelayMs: 0,
+    fetchImpl: async () => {
+      polls += 1;
+      if (polls === 1) return { ok: false, status: 429, body: { cancel: async () => {} } };
+      if (polls === 2) return { ok: false, status: 503, body: { cancel: async () => {} } };
+      return { ok: true, status: 200, json: async () => ({ status: 'success', data: { id: 'gen-429', status: 'completed', images: [{ url: 'https://cdn.imagine.art/a.png' }] } }) };
+    },
+  });
+  assert.equal(generation.status, 'completed');
+  assert.equal(polls, 3);
+});
+
 test('generate submits exact inputs, polls to completion, and rejects long prompts', async () => {
   const calls = [];
   let polls = 0;

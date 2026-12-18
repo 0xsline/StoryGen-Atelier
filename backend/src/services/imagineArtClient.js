@@ -87,8 +87,9 @@ async function uploadImage(part, options = {}) {
       if (asset.status === 'finished') return 'https://asset.imagine.art/processed/' + upload.id;
       if (asset.status === 'error') throw new Error('ImagineArt 图片处理失败');
     } catch (error) {
-      // A still-processing asset can briefly answer 500; keep polling.
-      if (error.status !== 500) throw error;
+      // A still-processing asset can briefly answer 500, and status polls
+      // count toward the rate limit; either way keep polling.
+      if (error.status !== 429 && error.status !== 500) throw error;
     }
     if (pollDelayMs > 0 && attempt + 1 < maxAttempts) await sleep(pollDelayMs);
   }
@@ -121,8 +122,17 @@ async function submitGeneration(kind, model, input, options = {}) {
 async function pollGeneration(id, options = {}) {
   const { env = process.env, fetchImpl, pollDelayMs = 3000, maxAttempts = 200 } = options;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const generation = await request('/generations/' + encodeURIComponent(id) + '/status',
-      { method: 'GET', env, fetchImpl });
+    let generation;
+    try {
+      generation = await request('/generations/' + encodeURIComponent(id) + '/status',
+        { method: 'GET', env, fetchImpl });
+    } catch (error) {
+      // The generation is already submitted and billed; a rate-limited or
+      // transiently failing status poll means wait, not abandon it.
+      if (error.status !== 429 && !(error.status >= 500)) throw error;
+      if (pollDelayMs > 0 && attempt + 1 < maxAttempts) await sleep(pollDelayMs);
+      continue;
+    }
     const status = String(generation?.status || '').toLowerCase();
     if (status === 'completed') return generation;
     if (status === 'failed') {
