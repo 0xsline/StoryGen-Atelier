@@ -111,7 +111,7 @@ Set `IMAGINE_API_KEY` in `backend/.env`, select only the stages you want, and re
 | Setting | Purpose | Default model |
 | --- | --- | --- |
 | `IMAGE_PROVIDER=imagineart` | [Storyboard frames](https://platform.imagine.art/docs), switching to the edit model when a shot has references (up to three per shot) | `imagineart-2.0` / `imagineart-2.0-edit` |
-| `VIDEO_PROVIDER=imagineart` | Single-frame or first/last-frame clips | `seedance-2.5-frames` |
+| `VIDEO_PROVIDER=imagineart` | Single-frame or first/last-frame clips | `happy-wan-frames` |
 
 ImagineArt URL inputs must be public, so local frames and references are uploaded to ImagineArt as assets before generation. See `backend/.env.example` for model and resolution options. Retrying the same shot resumes a recorded job ID. If the initial submission failed before returning an ID, check the provider dashboard first.
 

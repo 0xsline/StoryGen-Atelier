@@ -7,12 +7,12 @@ test('resolves base URL and models from env with defaults', () => {
   assert.equal(cfg.baseUrl, 'https://api.imagine.art/v1');
   assert.equal(cfg.imageModel, 'imagineart-2.0');
   assert.equal(cfg.imageEditModel, 'imagineart-2.0-edit');
-  assert.equal(cfg.videoModel, 'seedance-2.5-frames');
+  assert.equal(cfg.videoModel, 'happy-wan-frames');
 
   const custom = imagineArt.getConfig({
     IMAGINE_BASE_URL: 'https://proxy.test/v1/',
     IMAGINE_IMAGE_MODEL: 'imagineart-1.5',
-    IMAGINE_VIDEO_MODEL: 'seedance-2.5-frames',
+    IMAGINE_VIDEO_MODEL: 'happy-wan-frames',
   });
   assert.equal(custom.baseUrl, 'https://proxy.test/v1');
   assert.equal(custom.imageModel, 'imagineart-1.5');

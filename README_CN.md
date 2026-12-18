@@ -127,7 +127,7 @@ MINIMAX_VIDEO_RESOLUTION=2K
 | 配置 | 用途 | 默认模型 |
 | --- | --- | --- |
 | `IMAGE_PROVIDER=imagineart` | [分镜帧图](https://platform.imagine.art/docs)，有参考图时（每镜最多三张）改用编辑模型 | `imagineart-2.0` / `imagineart-2.0-edit` |
-| `VIDEO_PROVIDER=imagineart` | 独立镜头与首尾帧视频 | `seedance-2.5-frames` |
+| `VIDEO_PROVIDER=imagineart` | 独立镜头与首尾帧视频 | `happy-wan-frames` |
 
 ImagineArt 的 URL 输入必须是公开地址，所以本地帧图和参考图会先作为素材上传到 ImagineArt。模型和分辨率选项见 `backend/.env.example`。中断后再次生成同一段，会先查询已保存的任务号。如果首次提交时未能收到任务号，请先检查服务商控制台。
 

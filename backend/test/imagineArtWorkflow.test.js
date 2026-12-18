@@ -71,7 +71,7 @@ test('ImagineArt is opt-in per stage and configuration does not expose credentia
   assert.equal(models().imageAvailable, true);
   assert.equal(models().videoProvider, 'vertex');
   process.env.VIDEO_PROVIDER = 'imagineart';
-  assert.equal(models().video, 'seedance-2.5-frames');
+  assert.equal(models().video, 'happy-wan-frames');
   assert.equal(providers.settings().supported, true);
   assert.doesNotMatch(JSON.stringify(models()), /imagine-test/);
 });
@@ -104,11 +104,12 @@ test('video flow uploads first and last frames and downloads the finished clip',
   const taskId = await providers.submit(plan);
   assert.equal(taskId, 'gen-1');
   assert.deepEqual(submitted, {
-    model: 'seedance-2.5-frames',
+    model: 'happy-wan-frames',
     input: {
       image_url: 'https://asset.imagine.art/processed/asset-1',
       prompt: 'Dolly in',
       resolution: '720P',
+      aspect_ratio: '16:9',
       duration: 4,
       end_image_url: 'https://asset.imagine.art/processed/asset-2',
     },

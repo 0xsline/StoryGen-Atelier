@@ -28,9 +28,9 @@ function mockFetch({ generationStatus = 'completed' } = {}) {
   return { calls, fetchImpl };
 }
 
-test('settings default to seedance frames at 720P and gate unsupported config', () => {
+test('settings default to happy-wan frames at 720P and gate unsupported config', () => {
   assert.deepEqual(imagineArtVideo.settings(env), {
-    model: 'seedance-2.5-frames', resolution: '720P', ratio: '16:9',
+    model: 'happy-wan-frames', resolution: '720P', ratio: '16:9',
     region: 'https://api.imagine.art/v1', ready: true, supported: true,
   });
   assert.equal(imagineArtVideo.settings({ ...env, IMAGINE_VIDEO_RESOLUTION: '1080p' }).resolution, '1080P');
@@ -50,6 +50,7 @@ test('builds exact declared inputs and clamps duration', () => {
       image_url: 'https://asset.imagine.art/processed/a',
       prompt: 'slow dolly in',
       resolution: '720P',
+      aspect_ratio: '16:9',
       duration: 6,
       end_image_url: 'https://asset.imagine.art/processed/b',
     }
@@ -70,11 +71,12 @@ test('uploads both frames, submits, polls, and returns the video URL', async () 
   assert.equal(id, 'gen-1');
   const submit = calls.find(call => call.target.endsWith('/video/generate'));
   assert.deepEqual(JSON.parse(submit.options.body), {
-    model: 'seedance-2.5-frames',
+    model: 'happy-wan-frames',
     input: {
       image_url: 'https://asset.imagine.art/processed/asset-1',
       prompt: 'pan right',
       resolution: '720P',
+      aspect_ratio: '16:9',
       duration: 4,
       end_image_url: 'https://asset.imagine.art/processed/asset-2',
     },

@@ -1,12 +1,12 @@
 // ImagineArt video generation (POST /v1/video/generate + polling
 // GET /v1/generations/{id}/status). Clips are generated image-to-video from
-// the storyboard frame with seedance-2.5-frames, optionally pinning the next
+// the storyboard frame with happy-wan-frames, optionally pinning the next
 // frame as `end_image_url` so each transition lands on the following shot.
 // Local frames are uploaded as assets first, since URL inputs must be public.
 const imagineArt = require('./imagineArtClient');
 const { TerminalFailure } = require('./videoErrors');
 
-const VIDEO_MODEL = 'seedance-2.5-frames';
+const VIDEO_MODEL = 'happy-wan-frames';
 const RESOLUTIONS = ['480P', '720P', '1080P'];
 const DEFAULT_RESOLUTION = '720P';
 const DEFAULT_POLL_DELAY_MS = 5000;
@@ -23,7 +23,7 @@ function settings(env = process.env) {
   };
 }
 
-// Exact declared inputs for seedance-2.5-frames; unknown fields are a 400.
+// Exact declared inputs for happy-wan-frames; unknown fields are a 400.
 const buildInput = ({ prompt, imageUrl, endImageUrl, durationSeconds }, plan) => {
   const text = (prompt || '').trim();
   if (!text) throw new Error('A prompt is required for ImagineArt video generation');
@@ -32,6 +32,7 @@ const buildInput = ({ prompt, imageUrl, endImageUrl, durationSeconds }, plan) =>
     image_url: imageUrl,
     prompt: text,
     resolution: plan.resolution,
+    aspect_ratio: '16:9',
     duration: Number.isInteger(duration) ? Math.min(30, Math.max(4, duration)) : 6,
     ...(endImageUrl ? { end_image_url: endImageUrl } : {}),
   };
@@ -41,6 +42,9 @@ const buildInput = ({ prompt, imageUrl, endImageUrl, durationSeconds }, plan) =>
 async function submit(params, { env = process.env, fetchImpl, plan } = {}) {
   const resolved = plan || settings(env);
   if (!params.firstFrame) throw new Error('ImagineArt 视频需要首帧图片');
+  // Validate the prompt before uploading frames it may never use.
+  imagineArt.assertPromptLength((params.prompt || '').trim());
+  buildInput({ ...params, imageUrl: '' }, resolved);
   const imageUrl = await imagineArt.uploadImage(params.firstFrame, { env, fetchImpl });
   const endImageUrl = params.lastFrame
     ? await imagineArt.uploadImage(params.lastFrame, { env, fetchImpl }) : null;

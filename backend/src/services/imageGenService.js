@@ -80,6 +80,7 @@ async function grokImage(model, prompt, parts) {
 }
 
 async function imagineArtImage(model, prompt, parts) {
+  imagineArt.assertPromptLength(prompt);
   const { imageEditModel } = imagineArt.getConfig();
   const input = { prompt, aspect_ratio: '16:9' };
   let selected = model;

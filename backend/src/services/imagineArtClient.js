@@ -6,7 +6,7 @@ const { fetch } = require('undici');
 const DEFAULT_BASE_URL = 'https://api.imagine.art/v1';
 const DEFAULT_IMAGE_MODEL = 'imagineart-2.0';
 const DEFAULT_IMAGE_EDIT_MODEL = 'imagineart-2.0-edit';
-const DEFAULT_VIDEO_MODEL = 'seedance-2.5-frames';
+const DEFAULT_VIDEO_MODEL = 'happy-wan-frames';
 const MAX_PROMPT_LENGTH = 2000;
 
 const clean = (value) => (value || '').trim();
@@ -97,12 +97,17 @@ async function uploadImage(part, options = {}) {
 
 // Submit a generation. Only the inputs GET /models declares for the model
 // may be sent; any other field is a 400, so callers build exact inputs.
-async function submitGeneration(kind, model, input, options = {}) {
-  const { env = process.env, fetchImpl } = options;
-  const prompt = input?.prompt;
+// Callers check this before uploading frames, so an over-long prompt fails
+// before any asset upload instead of after it.
+function assertPromptLength(prompt) {
   if (typeof prompt === 'string' && prompt.length > MAX_PROMPT_LENGTH) {
     throw new Error('ImagineArt 提示词不能超过 ' + MAX_PROMPT_LENGTH + ' 个字符，请缩短后再试');
   }
+}
+
+async function submitGeneration(kind, model, input, options = {}) {
+  const { env = process.env, fetchImpl } = options;
+  assertPromptLength(input?.prompt);
   const generation = await request('/' + kind + '/generate', {
     method: 'POST', env, fetchImpl,
     body: JSON.stringify({ model, input }),
@@ -157,5 +162,5 @@ async function download(url, env = process.env, fetchImpl = fetch) {
 }
 
 module.exports = {
-  getConfig, hasApiKey, request, uploadImage, submitGeneration, pollGeneration, generate, download,
+  getConfig, hasApiKey, request, uploadImage, assertPromptLength, submitGeneration, pollGeneration, generate, download,
 };
