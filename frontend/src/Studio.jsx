@@ -32,7 +32,7 @@ function Upload({ children, onUpload, disabled, onBusy }) {
   </>;
 }
 
-export function References({ value, onChange, disabled, single, library, define = false, onBusy }) {
+export function References({ value, onChange, disabled, single, referenceLimit = 4, library, define = false, onBusy }) {
   const [kind, setKind] = useState('character');
   const available = library.filter(item => !value.some(ref => ref.assetId === item.assetId));
   const choose = event => {
@@ -48,7 +48,7 @@ export function References({ value, onChange, disabled, single, library, define 
         <img src={ref.imageUrl} alt={ref.name} />{kinds[ref.kind]}<Icon name="close" size={15} />
       </button>
     ))}
-    {value.length < (single ? 1 : 4) && <>
+    {value.length < referenceLimit && <>
       {!single && <select aria-label="参考类型" value={kind} onChange={e => setKind(e.target.value)} disabled={disabled}>
         {Object.entries(kinds).map(([v, label]) => <option value={v} key={v}>{label}</option>)}
       </select>}
@@ -59,7 +59,7 @@ export function References({ value, onChange, disabled, single, library, define 
       <Upload onBusy={onBusy} disabled={disabled} onUpload={(asset, name) =>
         onChange([...value, { ...asset, name, kind: single ? 'character' : kind }])}><Icon name="plus" size={15} />添加图片</Upload>
     </>}
-    <Text size="xs" c="dimmed">{single ? '支持 1 张角色图' : '最多 4 张，可选'}</Text>
+    <Text size="xs" c="dimmed">{single ? '支持 1 张角色图' : '最多 ' + referenceLimit + ' 张，可选'}</Text>
   </Group>
   {define && value.map((ref, i) => <div className="asset-fields" key={ref.assetId + i}>
     <input aria-label={kinds[ref.kind] + '名称 ' + (i + 1)} placeholder="名称" disabled={disabled}
@@ -69,7 +69,7 @@ export function References({ value, onChange, disabled, single, library, define 
   </div>)}</>;
 }
 
-export function ShotEditor({ shot, index, last, config, single, library, onSave, onClose, onRedraw, focusVoice }) {
+export function ShotEditor({ shot, index, last, config, single, referenceLimit, library, onSave, onClose, onRedraw, focusVoice }) {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(shot);
   const [discard, setDiscard] = useState(false);
@@ -160,7 +160,7 @@ export function ShotEditor({ shot, index, last, config, single, library, onSave,
         <div className="option-fields">
           <Textarea label="画面提示词" description={config?.imageAvailable ? "修改提示词后可重绘，也可保存原图。" : "配置图片模型后可重绘，当前可上传图片。"} autosize maxRows={5}
             value={draft.prompt || ''} onChange={e => change({ prompt: e.target.value })} disabled={busy} />
-          <References onBusy={setBusy} define library={library} value={draft.references || []} single={single} disabled={busy} onChange={references => change({ references, autoReference: false })} />
+          <References onBusy={setBusy} define library={library} value={draft.references || []} single={single} referenceLimit={referenceLimit} disabled={busy} onChange={references => change({ references, autoReference: false })} />
         </div>
       </details>
       <Group className="edit-footer" justify="flex-end">

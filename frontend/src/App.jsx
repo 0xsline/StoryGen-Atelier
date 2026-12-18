@@ -76,6 +76,7 @@ function App() {
     JSON.stringify(v.clipKeys) === JSON.stringify(clips.map(c => c.key)));
   const busy = loading || videoLoading || saving;
   const single = config?.imageProvider === 'minimax' && !/^MiniMax-H3-Image/i.test(config.image);
+  const referenceLimit = single ? 1 : config?.imageProvider === 'imagineart' ? 3 : 4;
   const complete = storyboard?.every(ready);
   const library = React.useMemo(() => {
     const assets = new Map();
@@ -403,10 +404,10 @@ function App() {
         <main><Start config={config} configFailed={configFailed} stories={savedStories} galleryLoading={galleryLoading} busy={busy} loading={loading}
           onCreate={handleSubmit} onOpen={open} onRemove={setRemoving} onSample={startSample}
           onPreview={shots => { setPreviewIndex(0); setPreviewBoard(shots); }}
-          library={library} single={single} presets={stylePresets} draft={draft} setDraft={setDraft} /></main>}
+          library={library} single={single} referenceLimit={referenceLimit} presets={stylePresets} draft={draft} setDraft={setDraft} /></main>}
     </div>
     {editing !== null && <ShotEditor focusVoice={focusVoice} shot={storyboard[editing]} index={editing} last={editing === storyboard.length - 1}
-      config={config} single={single} library={library} onSave={shot => updateShot(editing, shot)}
+      config={config} single={single} referenceLimit={referenceLimit} library={library} onSave={shot => updateShot(editing, shot)}
       onClose={() => setEditing(null)} onRedraw={redraw} />}
     {reviewIndex !== null && clips[reviewIndex] && <ClipReview storyboard={storyboard} index={reviewIndex}
       clip={clips[reviewIndex]} model={config.review} onClose={() => setReviewIndex(null)} />}

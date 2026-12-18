@@ -120,6 +120,17 @@ MINIMAX_VIDEO_RESOLUTION=2K
 
 首尾帧使用 720p 或 480p。可在 `backend/.env.example` 查看模型、分辨率和生成音频的开关。中断后再次生成同一段，会先查询已保存的任务号。如果首次提交时未能收到任务号，请先检查服务商控制台。此集成只调用 API，不启动 Grok Build CLI，也不读取 CLI 登录凭据。
 
+## 可选的 ImagineArt API
+
+在 `backend/.env` 设置 `IMAGINE_API_KEY`，只把需要的阶段设为 `imagineart`，然后重启后端。仅填写密钥不会自动切换。启用的阶段会把提示词和图片发送到 ImagineArt，可能产生费用。请先审阅草稿，再提交生成。
+
+| 配置 | 用途 | 默认模型 |
+| --- | --- | --- |
+| `IMAGE_PROVIDER=imagineart` | [分镜帧图](https://platform.imagine.art/docs)，有参考图时（每镜最多三张）改用编辑模型 | `imagineart-2.0` / `imagineart-2.0-edit` |
+| `VIDEO_PROVIDER=imagineart` | 独立镜头与首尾帧视频 | `seedance-2.5-frames` |
+
+ImagineArt 的 URL 输入必须是公开地址，所以本地帧图和参考图会先作为素材上传到 ImagineArt。模型和分辨率选项见 `backend/.env.example`。中断后再次生成同一段，会先查询已保存的任务号。如果首次提交时未能收到任务号，请先检查服务商控制台。
+
 ## 快速启动 (推荐)
 无需分别启动前后端，直接在根目录运行：
 ```bash

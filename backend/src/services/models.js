@@ -1,5 +1,6 @@
 const { GoogleGenAI } = require('@google/genai');
 const grok = require('./grokClient');
+const imagineArt = require('./imagineArtClient');
 
 const retired = new Map([
   ['gemini-3-pro-preview', 'gemini-3.1-pro-preview'],
@@ -19,14 +20,17 @@ function models() {
   const imageProvider = autoProvider('IMAGE_PROVIDER', 'gemini');
   const videoProvider = autoProvider('VIDEO_PROVIDER', 'vertex');
   const { imageModel, videoModel } = grok.getConfig();
+  const imagine = imagineArt.getConfig();
   const images = {
     gemini: [configured('GEMINI_IMAGE_MODEL', 'gemini-3-pro-image'), hasKey(process.env.GEMINI_API_KEY)],
     minimax: [configured('MINIMAX_IMAGE_MODEL', 'image-01'), hasKey(process.env.MINIMAX_API_KEY)],
     comfyui: ['ComfyUI', Boolean(process.env.COMFYUI_WORKFLOW || process.env.COMFYUI_REFERENCE_WORKFLOW)],
     grok: [imageModel, grok.hasApiKey()],
+    imagineart: [imagine.imageModel, imagineArt.hasApiKey()],
   };
   const [image, imageAvailable] = Object.hasOwn(images, imageProvider) ? images[imageProvider] : [null, false];
-  const video = videoProvider === 'grok' ? videoModel
+  const video = videoProvider === 'imagineart' ? imagine.videoModel
+    : videoProvider === 'grok' ? videoModel
     : videoProvider === 'minimax' ? configured('MINIMAX_VIDEO_MODEL', 'MiniMax-H3')
     : configured('VERTEX_VEO_MODEL', configured('VERTEX_VEO_MODEL_ID', 'veo-3.1-generate-001'))
         .replace(/^publishers\/google\/models\//, '');

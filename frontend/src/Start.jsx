@@ -84,7 +84,7 @@ function Feature({ story, sample, useTemplate, onOpen, onRemove, onPreview, busy
 }
 
 export default function Start({ config, configFailed, stories, galleryLoading, busy, loading, onCreate, onOpen, onRemove,
-  onPreview, onSample, library, single, presets, draft, setDraft }) {
+  onPreview, onSample, library, single, referenceLimit, presets, draft, setDraft }) {
   const [uploading, setUploading] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -185,7 +185,7 @@ export default function Start({ config, configFailed, stories, galleryLoading, b
                   <Select label="画面风格" data={presets.map(p => ({ value: p.value, label: p.label }))} value={style}
                     allowDeselect={false} disabled={busy} onChange={val => update({ style: val })} />
                   {style === 'custom' && <TextInput label="风格描述" value={custom} onChange={e => update({ custom: e.target.value })} />}
-                  <References define onBusy={setUploading} value={refs} onChange={v => update({ refs: v })} library={library} single={single} disabled={busy} />
+                  <References define onBusy={setUploading} value={refs} onChange={v => update({ refs: v })} library={library} single={single} referenceLimit={referenceLimit} disabled={busy} />
                 </div>
               </details>
               {!manual && config.imageAvailable && <label className="inline-check"><input type="checkbox" checked={planOnly}
