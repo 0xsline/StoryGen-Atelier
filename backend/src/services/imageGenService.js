@@ -1,4 +1,5 @@
 const grok = require('./grokClient');
+const imagineArt = require('./imagineArtClient');
 const { comfyImage } = require('./comfyImage');
 const { fetch } = require('undici');
 const { models, hasKey, gemini } = require('./models');
@@ -15,6 +16,9 @@ function referencesFor(items = []) {
     traits: String(item.traits || '').trim().slice(0, 180),
   }));
   const { imageProvider, image } = models();
+  if (imageProvider === 'imagineart' && refs.length > 3) {
+    throw new Error('ImagineArt 每镜最多使用 3 张参考图');
+  }
   if (imageProvider === 'minimax' && !/^MiniMax-H3-Image/i.test(image)
       && (refs.length > 1 || refs.some(r => r.kind !== 'character'))) {
     throw new Error('image-01 只支持一张人物参考图，多图或场景参考请使用 H3-Image 或 Gemini');
@@ -75,6 +79,22 @@ async function grokImage(model, prompt, parts) {
   throw new Error('Grok 未返回图片');
 }
 
+async function imagineArtImage(model, prompt, parts) {
+  imagineArt.assertPromptLength(prompt);
+  const { imageEditModel } = imagineArt.getConfig();
+  const input = { prompt, aspect_ratio: '16:9' };
+  let selected = model;
+  if (parts.length) {
+    selected = imageEditModel;
+    input.image_urls = [];
+    for (const part of parts) input.image_urls.push(await imagineArt.uploadImage(part));
+  }
+  const generation = await imagineArt.generate('image', selected, input);
+  const url = generation.images?.[0]?.url;
+  if (!url) throw new Error('ImagineArt 未返回图片');
+  return imagineArt.download(url);
+}
+
 async function generateImage({ prompt, previousStyleHint, style, references, heroSubject, scale }) {
   const { imageProvider, image } = models();
   const refs = referencesFor(references);
@@ -89,6 +109,7 @@ async function generateImage({ prompt, previousStyleHint, style, references, her
     ...refs.map((ref, i) => 'Image ' + (i + 1) + ' is a ' + ref.kind + ' reference: ' + ref.name + ' ' + ref.traits),
     'Frame: ' + prompt,
   ].filter(Boolean).join('\n');
+  if (imageProvider === 'imagineart') return storeImage(await imagineArtImage(image, text, parts));
   if (imageProvider === 'grok') return storeImage(await grokImage(image, text, parts));
   if (imageProvider === 'comfyui') return storeImage(await comfyImage(text, parts));
   if (imageProvider === 'minimax') return storeImage(await miniMaxImage(image, text, parts));
