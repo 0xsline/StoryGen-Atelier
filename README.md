@@ -168,3 +168,7 @@ https://github.com/user-attachments/assets/2ca41cbf-2765-4e6b-8e85-8ba0e8e191f5
   - Chinese Ink Example：![Chinese Ink](exampleImg/ChineseInk.png)  
 
 https://github.com/user-attachments/assets/99305353-a348-45ca-add7-f9692bccdc95
+
+### Pixel Router
+
+在 backend/.env 设置 `IMAGE_PROVIDER=pixelrouter` 和正式密钥 `PIXELROUTER_API_KEY`。默认 `PIXELROUTER_IMAGE_MODEL=auto`，每张 16:9 分镜图费用上限为 0.10 美元。需要参考图时，请确认有权分享后再设置 `PIXELROUTER_UPLOAD_REFERENCES=true`。每张最多 8 MiB，持有临时链接的人可在两小时内读取图片。超时后请先核对任务状态。

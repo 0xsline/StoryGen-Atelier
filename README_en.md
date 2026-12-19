@@ -167,3 +167,7 @@ https://github.com/user-attachments/assets/2ca41cbf-2765-4e6b-8e85-8ba0e8e191f5
   - Chinese Ink Example：![Chinese Ink](exampleImg/ChineseInk.png)  
 
 https://github.com/user-attachments/assets/99305353-a348-45ca-add7-f9692bccdc95
+
+### Pixel Router
+
+Set `IMAGE_PROVIDER=pixelrouter` and a live `PIXELROUTER_API_KEY` in backend/.env. `PIXELROUTER_IMAGE_MODEL` defaults to auto. Each 16:9 storyboard frame is capped at $0.10. To share reference images (up to 8 MiB each), set `PIXELROUTER_UPLOAD_REFERENCES=true`. Anyone with the temporary link can read it for up to two hours. Check the job before retrying a timeout.

@@ -89,6 +89,10 @@ async function generateImage({ prompt, previousStyleHint, style, references, her
     ...refs.map((ref, i) => 'Image ' + (i + 1) + ' is a ' + ref.kind + ' reference: ' + ref.name + ' ' + ref.traits),
     'Frame: ' + prompt,
   ].filter(Boolean).join('\n');
+  if (imageProvider === 'pixelrouter') {
+    const { pixelRouterImage } = require('./pixelRouterImage');
+    return storeImage(await pixelRouterImage(image, text, parts));
+  }
   if (imageProvider === 'grok') return storeImage(await grokImage(image, text, parts));
   if (imageProvider === 'comfyui') return storeImage(await comfyImage(text, parts));
   if (imageProvider === 'minimax') return storeImage(await miniMaxImage(image, text, parts));

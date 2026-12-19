@@ -20,6 +20,7 @@ function models() {
   const videoProvider = autoProvider('VIDEO_PROVIDER', 'vertex');
   const { imageModel, videoModel } = grok.getConfig();
   const images = {
+    pixelrouter: [configured('PIXELROUTER_IMAGE_MODEL', 'auto'), process.env.PIXELROUTER_API_KEY?.trim().startsWith('pr_live_') || false],
     gemini: [configured('GEMINI_IMAGE_MODEL', 'gemini-3-pro-image'), hasKey(process.env.GEMINI_API_KEY)],
     minimax: [configured('MINIMAX_IMAGE_MODEL', 'image-01'), hasKey(process.env.MINIMAX_API_KEY)],
     comfyui: ['ComfyUI', Boolean(process.env.COMFYUI_WORKFLOW || process.env.COMFYUI_REFERENCE_WORKFLOW)],
