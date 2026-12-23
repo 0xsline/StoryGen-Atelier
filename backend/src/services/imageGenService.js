@@ -1,4 +1,5 @@
 const grok = require('./grokClient');
+const wanyou = require('./wanyouClient');
 const { comfyImage } = require('./comfyImage');
 const { fetch } = require('undici');
 const { models, hasKey, gemini } = require('./models');
@@ -75,6 +76,25 @@ async function grokImage(model, prompt, parts) {
   throw new Error('Grok 未返回图片');
 }
 
+async function wanyouImage(model, prompt, parts) {
+  const images = parts.map(dataUri);
+  const json = await wanyou.request(images.length ? '/images/edits' : '/images/generations', {
+    method: 'POST',
+    body: JSON.stringify({
+      model,
+      prompt,
+      ...(images.length ? { images } : {}),
+      size: process.env.WANYOU_IMAGE_SIZE?.trim() || '1792x1024',
+      n: 1,
+      response_format: 'b64_json',
+    }),
+  });
+  const result = json.data?.[0];
+  if (result?.b64_json) return Buffer.from(result.b64_json.replace(/^data:[^,]+,/, ''), 'base64');
+  if (result?.url) return wanyou.download(result.url);
+  throw new Error('WanYou 未返回图片');
+}
+
 async function generateImage({ prompt, previousStyleHint, style, references, heroSubject, scale }) {
   const { imageProvider, image } = models();
   const refs = referencesFor(references);
@@ -90,6 +110,7 @@ async function generateImage({ prompt, previousStyleHint, style, references, her
     'Frame: ' + prompt,
   ].filter(Boolean).join('\n');
   if (imageProvider === 'grok') return storeImage(await grokImage(image, text, parts));
+  if (imageProvider === 'wanyou') return storeImage(await wanyouImage(image, text, parts));
   if (imageProvider === 'comfyui') return storeImage(await comfyImage(text, parts));
   if (imageProvider === 'minimax') return storeImage(await miniMaxImage(image, text, parts));
   if (imageProvider !== 'gemini' || !hasKey(process.env.GEMINI_API_KEY)) throw new Error('请先配置图片模型和密钥');

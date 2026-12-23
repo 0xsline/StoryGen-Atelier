@@ -104,6 +104,17 @@ Set `XAI_API_KEY` in `backend/.env`, select only the stages you want, and restar
 
 Use 720p or 480p for first/last-frame shots. See `backend/.env.example` for model, resolution and audio options. Retrying the same shot resumes a recorded job ID. If the initial submission failed before returning an ID, check the provider dashboard first. This integration uses the API only and never launches Grok Build CLI or reads CLI login credentials.
 
+## Optional WanYou API (`lxmone.xyz`)
+
+Set `WANYOU_API_KEY` in `backend/.env`, explicitly opt into the stages you want, and restart the backend. Setting the key alone does not change the active providers. Live model availability can be checked at `https://lxmone.xyz/api/v1/docs/model-catalog`.
+
+| Setting | Purpose | Default model |
+| --- | --- | --- |
+| `IMAGE_PROVIDER=wanyou` | OpenAI-compatible image generation and multi-image edits (`/v1/images/generations`, `/v1/images/edits`) | `gpt-image-2.6-flare` |
+| `VIDEO_PROVIDER=wanyou` | Async video generation (`/v1/videos`, `/v1/videos/generations`) with `/v1/videos/{id}` polling and `/content` download | `seedance-2.5-flash` |
+
+See `backend/.env.example` for optional overrides (`WANYOU_BASE_URL`, `WANYOU_IMAGE_MODEL`, `WANYOU_VIDEO_MODEL`, `WANYOU_VIDEO_RESOLUTION`, `WANYOU_VIDEO_ASPECT_RATIO`, `WANYOU_VIDEO_GENERATE_AUDIO`). Retrying the same shot resumes any persisted task ID without resubmitting.
+
 ## Quick Start (Recommended)
 No need to start backend and frontend separately. Run from the root directory:
 ```bash
